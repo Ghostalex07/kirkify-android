@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kirkify</string>
+    <string name="brand_wordmark">KIRKIFY</string>
+    <string name="brand_subtitle">CASTING STUDIO</string>
+
+    <string name="home_eyebrow">KIRKIFY CASTING STUDIO</string>
+    <string name="home_headline">Put a face\non it.</string>
+    <string name="home_subhead">Thirteen castings. One photograph. A small studio for very serious nonsense.</string>
+
+    <string name="effect_section">01 — Pick your cast</string>
+    <string name="effect_section_hint">Tap a card. The selected face is marked in lime.</string>
+    <string name="selected_label">ON SET</string>
+    <string name="effect_id_label">EFFECT ID</string>
+    <string name="effect_tile_description">%1$s, effect %2$d of %3$d</string>
+    <string name="effect_selected_state">Selected</string>
+    <string name="effect_not_selected_state">Not selected</string>
+
+    <string name="cta_section">02 — Bring a photograph</string>
+    <string name="choose_photo">Choose a photo</string>
+    <string name="gallery">Gallery</string>
+    <string name="camera">Camera</string>
+    <string name="soon">SOON</string>
+    <string name="source_available_later">Available in a later phase</string>
+    <string name="cta_note">Photo selection is not wired up in this build. Nothing leaves your device.</string>
+    <string name="msg_photo_later">Photo selection arrives in a later phase. Nothing was uploaded.</string>
+
+    <string name="remote_notice_title">Processed on a remote server</string>
+    <string name="remote_notice_body">When uploads ship, your photo will travel over HTTPS to a Kirkify processing server. This app will not run face models on your phone.</string>
+
+    <string name="footer_note">Built as a native Android studio. No analytics. No ad SDKs.</string>
+
+    <string name="about_title">About</string>
+    <string name="open_about">About Kirkify</string>
+
+    <string name="about_eyebrow">THE SMALL PRINT</string>
+    <string name="about_headline">Remote glamour,\nlocally typed.</string>
+    <string name="about_intro">Kirkify is a casting-studio app for putting a very specific face on your photographs. This Android build is version 0.1.0: an honest foundation, not a finished toy.</string>
+
+    <string name="about_version_title">Version</string>
+    <string name="about_version_value">%1$s (%2$d)</string>
+    <string name="about_phase_title">What works today</string>
+    <string name="about_phase_body">You can browse all thirteen castings and pick one. The selected effect is remembered while the app is open. Photo selection, upload and processing are deliberately not implemented yet, so this build cannot produce a result.</string>
+
+    <string name="about_remote_title">How processing will work</string>
+    <string name="about_remote_body">The phone is the studio, not the engine. In a later phase the app will prepare a photo, upload it to a remote Kirkify server over HTTPS, and receive the finished image. The server does the face swapping; no model weights are bundled in this APK.</string>
+
+    <string name="about_privacy_title">Privacy, for now</string>
+    <string name="about_privacy_body">This build declares no user-facing permission beyond INTERNET. It has no accounts, analytics, advertising or crash-reporting SDKs. It cannot read your gallery, open the camera, or upload anything. There is no photo cache and backups are disabled.\n\nWhen photo processing ships, the privacy notice will state exactly what is uploaded, where it is processed, how long it is retained, and how to request deletion. Those claims will be verified before they are shown.</string>
+
+    <string name="about_privacy_pending">Retention and deletion details are not final. No retention promise is made by this version.</string>
+
+    <string name="about_credits_title">Credits &amp; licenses</string>
+    <string name="about_credits_body">Typography: Bricolage Grotesque by Mathieu Triay, licensed under the SIL Open Font License 1.1. A copy ships in the app’s assets.\n\nFramework: Kotlin, Jetpack Compose, AndroidX and Material 3, licensed under Apache License 2.0.\n\nEffect names and IDs are the Kirkify catalog (kirk, beast, tamames, speed, willyrex, netanyahu, vegeta777, vinicius, yamal, rosalia, elonmusk, rubius, listo). Tile artwork is original typographic and geometric artwork made for this project.\n\nNo third-party portraits, source face photos, model weights or audio tracks are bundled in this APK.</string>
+
+    <string name="about_repo_title">Source</string>
+    <string name="about_repo_value">github.com/Ghostalex07/kirkify-android</string>
+
+    <string name="about_backend_title">Backend status</string>
+    <string name="about_backend_unconfigured">Not configured in this build. No production URL is bundled.</string>
+    <string name="about_backend_configured">Configured for %1$s</string>
+    <string name="about_backend_invalid">Configuration rejected: %1$s</string>
+    <string name="about_backend_environment">Build environment: %1$s</string>
+    <string name="about_footer">Kirkify 0.1.0 · Phase 1 foundation · Built with Jetpack Compose</string>
+
+    <string name="content_description_back">Back</string>
+    <string name="content_description_gallery">Gallery, available later</string>
+    <string name="content_description_camera">Camera, available later</string>
+</resources>

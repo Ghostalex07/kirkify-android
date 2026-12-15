@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Themed (monochrome) icon: a bold K inside a ring. Android tints this
+         single-color alpha mask to match the user's wallpaper theme. -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M54,22 A32,32 0 1,1 53.9,22"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M43,37 L43,71 M43,54 L63,37 M43,54 L63,71"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="7" />
+</vector>
