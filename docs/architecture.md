@@ -2,9 +2,12 @@
 
 Kirkify is a single-module Android app. Phase 1 built the Compose UI, catalog
 and state seams; Phase 2 added the HTTP/backend communication layer behind
-domain interfaces; Phase 3 adds the local photo selection, camera capture,
-preparation and preview flow. The UI never calls the network: Phase 3 makes no
-upload request. Phase 4 will wire upload/progress/cancel/results.
+domain interfaces; Phase 3 added the local photo selection, camera capture,
+preparation and preview flow. Phase 4/4.1/4.2 were research-only. Phase 5.1
+adds an **isolated** ONNX Runtime Android 1.28.0 + private GHOST model
+integrity/load/metadata/inference foundation under `core/inference`; it is not
+wired to the UI, ViewModel or HTTP layer. The UI never calls the network: no
+upload request is made; the Phase 4 placeholder remains unchanged.
 
 ## Runtime shape
 
@@ -43,6 +46,8 @@ KirkifyApplication
 com.ghostalex07.kirkify
 ├─ core/
 │  ├─ designsystem/   Color, Type, Theme, StudioBackground, custom Canvas glyphs
+│  ├─ inference/      Phase 5.1 isolated ONNX/ GHOST PoC: Sha256, GhostModelSpec/Store/Preparation,
+│  │                  GhostMetadata, OnnxRuntimeHost, GhostOnnxEngine (not UI-wired)
 │  ├─ network/        HttpClientFactory, NetworkTimeouts, Call.awaitResponse, safe logger
 │  ├─ server/         ServerEnvironment, ServerEndpoint, ServerConfig validation
 │  └─ di/             AppContainer (manual DI)
@@ -139,6 +144,30 @@ runs on an injected IO dispatcher and is independent of Compose.
   `CannotFitSizeLimit`, `StorageError`.
 - **Preview decoder:** bounds + sample + scale to ≤ 1280 px; returns null if
   missing/corrupt; bitmap recycled on disposal.
+
+## Local ONNX Runtime foundation (Phase 5.1, isolated)
+
+- **Dependency:** `com.microsoft.onnxruntime:onnxruntime-android:1.28.0` (MIT,
+  pinned for no telemetry/permissions/provider; 1.29+ adds default 1DS telemetry
+  and network permissions). Debug ABI filters `arm64-v8a` + `x86_64` (emulator);
+  release `arm64-v8a` only. Merged manifests keep only pre-existing app
+  `INTERNET` and AndroidX receiver permissions; no ONNX provider/permission.
+- **Private model configuration:** optional local Gradle property
+  `kirkifyGhostModelPath` or env `KIRKIFY_GHOST_MODEL_PATH` points to the
+  owner's `ghost_1_256.onnx`. The path is not stored in versioned code; Gradle
+  computes size/SHA-256 and stages the file only under ignored
+  `build/generated/privateModelAssets/` for a local build. CI has no model.
+- **Runtime components:** `GhostModelStore`/`GhostModelPreparation` copy the
+  bundled private asset (if any) to app-private `filesDir/models/` with
+  size/SHA-256 validation, atomic replacement, corruption/truncated/space
+  checks and temp cleanup; `GhostOnnxEngine` creates/closes one CPU ORT session
+  from verified storage, inspects inputs/outputs/model metadata, validates
+  float32 inputs/outputs (including NaN/Inf), measures load/inference time,
+  checks OOM/closed/cancellation and never downloads anything.
+- **Status:** runtime init verified on API 36 x86_64 emulator; real GHOST model
+  load/metadata/inference is blocked until the owner supplies the private model
+  (`GHOST_MODEL_BUNDLED=false` in CI). No YuNet/detection/alignment/blending/
+  effects pipeline exists in Phase 5.1.
 
 ## HTTP layer (Phase 2, retained as seam)
 
@@ -252,6 +281,8 @@ types must stay out of presentation.
 | HTTP layer | DTO/mapper tests, MockWebServer multipart/status/timeout/cancel tests |
 | ViewModel | initial/cleanup, gallery/camera launch events, cancel, selection/preparation errors, replacement discards, generation race with slow old prepare, camera target deletion |
 | Compose UI | 13 effects, selection, preparing, real-image preview, Phase 4 placeholder, awaiting/cancelled/selection/preparation errors, touch targets |
-| Manifest/NSC | version/label, INTERNET-only permissions, FileProvider flags, backup, adaptive icon, debug cleartext domains |
+| Manifest/NSC | version/label, INTERNET-only permissions, FileProvider flags, backup, adaptive icon, debug cleartext domains, no ONNX extra permissions/telemetry provider |
+| ONNX/GHOST PoC (JVM) | SHA-256 vectors/streaming, model spec/path validation, private store missing/corrupt/truncated/size/hash/space/atomic/temp cleanup/stream close, metadata input validation, missing bundled asset |
+| ONNX/GHOST PoC (device emulator) | runtime init/version/CPU provider, missing-model blocked error, no telemetry provider/extra permission, model-dependent GHOST metadata/inference test skipped unless private model bundled |
 | Navigation | Home ↔ About, system back, choose-photo never fakes processing |
 | Device (emulator API 36) | App smoke, real HEIC→JPEG via ContentResolver, JPEG FileProvider round trip, camera intent + photo picker availability |

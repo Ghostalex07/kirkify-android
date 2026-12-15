@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -15,6 +17,55 @@ val releaseServerUrl: String = providers.gradleProperty("kirkifyServerUrl")
 val releaseServerUrlLiteral: String = "\"" +
     releaseServerUrl.replace("\\", "\\\\").replace("\"", "\\\"") +
     "\""
+
+// Phase 5.1 private ONNX model injection. The owner supplies the absolute local
+// path through a Gradle property (-PkirkifyGhostModelPath=... or ~/.gradle/gradle.properties)
+// or the KIRKIFY_GHOST_MODEL_PATH environment variable. The path is never
+// written to source control; the optional generated asset lives under build/.
+val ghostModelPathProperty: String? = providers.gradleProperty("kirkifyGhostModelPath")
+    .orElse(providers.environmentVariable("KIRKIFY_GHOST_MODEL_PATH"))
+    .orNull
+    ?.trim()
+val ghostModelFile: File? = ghostModelPathProperty
+    ?.takeIf { it.isNotEmpty() }
+    ?.let { path ->
+        val file = rootProject.file(path)
+        if (!file.isFile) {
+            throw GradleException(
+                "kirkifyGhostModelPath/KIRKIFY_GHOST_MODEL_PATH points to a missing file: $path",
+            )
+        }
+        file
+    }
+val ghostModelSizeBytes: Long = ghostModelFile?.length() ?: 0L
+val ghostModelSha256: String = if (ghostModelFile != null) {
+    val digest = MessageDigest.getInstance("SHA-256")
+    val buffer = ByteArray(1 shl 20)
+    ghostModelFile.inputStream().use { input ->
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            digest.update(buffer, 0, read)
+        }
+    }
+    digest.digest().joinToString("") { "%02x".format(it) }
+} else {
+    ""
+}
+val privateModelAssetsDir = layout.buildDirectory.dir("generated/privateModelAssets").get().asFile
+val copyPrivateGhostModel = if (ghostModelFile != null) {
+    val sourceFile: File = ghostModelFile
+    val outputDir: File = privateModelAssetsDir
+    tasks.register<Copy>("copyPrivateGhostModel") {
+        from(sourceFile) {
+            into("private-models")
+            rename { "ghost_1_256.onnx" }
+        }
+        into(outputDir)
+    }
+} else {
+    tasks.register("copyPrivateGhostModel")
+}
 
 android {
     namespace = "com.ghostalex07.kirkify"
@@ -35,6 +86,15 @@ android {
         versionName = "0.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Empty when no local private model is configured; CI remains weight-free.
+        buildConfigField("boolean", "GHOST_MODEL_BUNDLED", (ghostModelFile != null).toString())
+        buildConfigField("String", "GHOST_MODEL_SHA256", "\"$ghostModelSha256\"")
+        buildConfigField("long", "GHOST_MODEL_SIZE", "${ghostModelSizeBytes}L")
+    }
+
+    sourceSets {
+        getByName("main").assets.srcDir(privateModelAssetsDir)
     }
 
     buildFeatures {
@@ -49,10 +109,18 @@ android {
             // Nothing is uploaded in Phase 1; this is a typed seam for Phase 2.
             buildConfigField("String", "SERVER_ENVIRONMENT", "\"development\"")
             buildConfigField("String", "SERVER_BASE_URL", "\"http://10.0.2.2:3000/\"")
+            ndk {
+                abiFilters.clear()
+                abiFilters += listOf("arm64-v8a", "x86_64")
+            }
         }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            ndk {
+                abiFilters.clear()
+                abiFilters += listOf("arm64-v8a")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -99,6 +167,13 @@ kotlin {
     }
 }
 
+val privateModelCopyTask = copyPrivateGhostModel
+tasks.configureEach {
+    if (name.contains("Assets") && (name.startsWith("merge") || name.startsWith("package"))) {
+        dependsOn(privateModelCopyTask)
+    }
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
@@ -111,6 +186,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
+    implementation(libs.onnxruntime.android)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

@@ -19,6 +19,7 @@ Verified on 2026-12-15:
 | OkHttp | 5.5.1 |
 | kotlinx.serialization JSON | 1.13.0 |
 | AndroidX ExifInterface | 1.4.2 |
+| ONNX Runtime Android | 1.28.0 (MIT; pinned telemetry-free release for Phase 5.1) |
 | MockWebServer (`mockwebserver3-junit4`) | 5.5.1 (test only) |
 | Robolectric | 4.18.1 (test only) |
 | Android SDK | `/home/vaca/Android/Sdk` (override with `ANDROID_HOME`) |
@@ -60,6 +61,36 @@ The debug variant uses application ID `com.ghostalex07.kirkify.debug` so it can
 sit next to a future signed release. Both variants keep versionName `0.1.0` and
 versionCode `1`.
 
+## Private GHOST model (Phase 5.1, local only)
+
+The public repository and CI contain **no model weights**. To build a local
+private APK with the owner-provided `ghost_1_256.onnx`, pass an absolute local
+path through a Gradle property or environment variable; the path never enters
+versioned source and the generated asset stays under ignored `build/`:
+
+```bash
+./gradlew :app:assembleDebug -PkirkifyGhostModelPath=/absolute/local/ghost_1_256.onnx
+# or
+KIRKIFY_GHOST_MODEL_PATH=/absolute/local/ghost_1_256.onnx ./gradlew :app:assembleDebug
+```
+
+Gradle computes the file size/SHA-256 at configuration time and injects
+`GHOST_MODEL_BUNDLED`, `GHOST_MODEL_SHA256`, `GHOST_MODEL_SIZE` into that local
+BuildConfig. At runtime the app copies the bundled asset into private
+`filesDir/models/ghost_1_256.onnx`, verifies size/SHA-256, atomically moves it
+into place and never overwrites a valid model with an incomplete copy. Without
+the property/env (CI/default), the build is weight-free and the PoC reports
+missing/not-configured errors. No model is downloaded or fabricated.
+
+- Debug ABI filters: `arm64-v8a`, `x86_64` (emulator); release: `arm64-v8a`.
+- Real-model instrumentation test
+  (`GhostOnnxInstrumentedTest.bundledGhostModelLoadsMetadataAndRunsSyntheticCpuInferenceWhenPresent`)
+  runs only when the local build has `GHOST_MODEL_BUNDLED=true`; otherwise it
+  is skipped. It uses synthetic finite tensors, not personal photos.
+- ONNX Runtime 1.28.0 is intentionally pinned: 1.29+ AARs include default-on
+  1DS telemetry/network permissions/provider. Do not bump without rechecking
+  merged manifest and telemetry.
+
 ## Test and lint
 
 ```bash
@@ -89,7 +120,11 @@ The JVM suite needs no emulator, device or backend server. It covers:
 - Robolectric manifest (FileProvider flags), launcher icon and debug
   network-security-config tests;
 - Robolectric Compose UI tests for 13 effects, preparing/preview/Phase-4
-  placeholder, awaiting/cancelled/error states, Home/About and navigation.
+  placeholder, awaiting/cancelled/error states, Home/About and navigation;
+- Phase 5.1 ONNX/GHOST PoC JVM tests: SHA-256, model spec/path validation,
+  private model store missing/corrupt/truncated/size/hash/space/atomic/temp
+  cleanup/stream close, metadata input validation, missing bundled asset, no
+  ONNX extra permissions/telemetry provider.
 
 Compose tests run on the JVM with Robolectric native graphics. The release
 network-security XML is a release-only resource and is verified by inspecting
@@ -109,8 +144,12 @@ adb wait-for-device
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-Verified on the local API 36 (`appium_api36`) emulator: 5 device tests pass.
-The real gallery picker and system camera flow were also exercised manually on
+Verified on the local API 36 (`appium_api36`) emulator: 9 device tests run
+(8 pass, 1 model-dependent GHOST test skipped because no private model is
+bundled) including runtime-init/missing-model/no-telemetry-provider checks; see
+`docs/PHASE5.1-ONNX-GHOST-POC.md`. Runtime results there are emulator-only, not
+phone performance benchmarks. The real gallery picker and system camera flow
+were also exercised manually on
 that emulator (pick a pushed photo, take a camera picture, preview, cancel
 picker keeping preview); see `docs/PHASE3-REPORT.md`. HEIC conversion requires
 API 28+ platform decoder support; API 26–27 returns a typed error.

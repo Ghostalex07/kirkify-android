@@ -5,15 +5,24 @@ and Material 3. It presents 13 original effects in a warm dark studio interface
 and is architected for integration with an independent Kirkify backend: remote
 processing is planned, and the project is being delivered in phases.
 
-**Status: Phase 3 — local photo flow (0.1.0).** Phase 1 delivered the effect
-catalog, selection, navigation, About/Privacy screen, theming and build
-pipeline. Phase 2 added the HTTP layer ready for an independent backend. Phase 3
-adds the complete local photo flow: system photo picker, system camera capture,
-orientation-corrected decoding, HEIC/HEIF conversion where the platform supports
-it, bounded downscaling, strict 10 MiB JPEG preparation, a real preview and
-"choose another photo". **Nothing is uploaded in this phase** — there is no
-`POST /api/upload` call, no progress, no result. The upload/process control is
-visibly a Phase 4 placeholder and does nothing.
+**Status: Phase 5.1 — isolated local ONNX Runtime + GHOST PoC foundation
+(0.1.0).** The user-facing app behaviour remains the Phase 3 local photo flow
+(below). Phases 4/4.1/4.2 were research/documentation only. Phase 5.1 adds
+isolated ONNX Runtime Android 1.28.0 and owner-provided GHOST 1-block
+integrity/load/metadata/inference code and tests under `core/inference`; it is
+not wired into the UI or pipeline. **Real GHOST model validation is BLOCKED
+until the owner supplies the private model locally; no weights are bundled in
+the public repository or CI.**
+
+Phase 1 delivered the effect catalog, selection, navigation, About/Privacy
+screen, theming and build pipeline. Phase 2 added the HTTP layer ready for an
+independent backend. Phase 3 adds the complete local photo flow: system photo
+picker, system camera capture, orientation-corrected decoding, HEIC/HEIF
+conversion where the platform supports it, bounded downscaling, strict 10 MiB
+JPEG preparation, a real preview and "choose another photo". **Nothing is
+uploaded in this phase** — there is no `POST /api/upload` call, no progress, no
+result. The upload/process control is visibly a Phase 4 placeholder and does
+nothing.
 
 ## What works today
 
@@ -49,11 +58,34 @@ visibly a Phase 4 placeholder and does nothing.
   Robolectric Compose UI tests and navigation; 5 device tests run on an API 36
   emulator; lint clean; debug and unsigned release builds pass locally.
 
+## Phase 5.1 local inference PoC (not wired into UI)
+
+- **ONNX Runtime Android 1.28.0** (MIT) added; intentionally pinned instead of
+  1.32 because 1.29+ AARs add network permissions/provider and default-on
+  telemetry. Merged manifests have no ONNX permissions/provider; no telemetry
+  code is present. Existing Phase 2 `INTERNET`/HTTP layer remains unchanged.
+- **Private model stays outside Git:** local build property
+  `kirkifyGhostModelPath` or env `KIRKIFY_GHOST_MODEL_PATH` points to the
+  owner's `ghost_1_256.onnx`. Gradle computes its size/SHA-256 and stages it
+  only under ignored `build/generated/privateModelAssets/` for that local build.
+  See [docs/building.md](docs/building.md) and
+  [docs/PHASE5.1-ONNX-GHOST-POC.md](docs/PHASE5.1-ONNX-GHOST-POC.md).
+- **Runtime code:** streaming SHA-256, app-private model store with
+  size/SHA/atomic/corruption/insufficient-space handling, metadata
+  inspection/validation, CPU session load/inference wrapper with cleanup and
+  typed errors. Real model load/metadata/inference is **BLOCKED/pending** in
+  this environment because no owner model exists; no model was downloaded,
+  created or substituted.
+- **ABI filters:** debug `arm64-v8a` + `x86_64` (emulator); release
+  `arm64-v8a` only. No model weights, portraits or personal images are in the
+  repository or CI.
+
 ## Not in this phase
 
-Real upload (`POST /api/upload`), upload progress, HTTP cancellation, result
-download, before/after compare, save/share, history, caching of results,
-accounts and analytics. See `docs/PHASE3-REPORT.md` for the boundary.
+Real face-swap pipeline (YuNet/detection/alignment/blending/multi-face/13
+effects/result), upload progress, HTTP removal, result download, before/after
+compare, save/share, history, caching of results, accounts and analytics. See
+`docs/PHASE3-REPORT.md` and `docs/PHASE5.1-ONNX-GHOST-POC.md` for boundaries.
 
 ## Requirements
 
@@ -77,6 +109,10 @@ Full instructions, backend configuration and signing notes live in
 - [docs/backend-contract.md](docs/backend-contract.md) — verified backend contract vs proposals
 - [docs/building.md](docs/building.md) — build, test, emulator checks, CI, signing
 - [docs/PHASE3-REPORT.md](docs/PHASE3-REPORT.md) — Phase 3 work and verification
+- [docs/PHASE4-FEASIBILITY-REPORT.md](docs/PHASE4-FEASIBILITY-REPORT.md) — Phase 4 feasibility research
+- [docs/PHASE4.1-MODEL-LEGAL-REVIEW.md](docs/PHASE4.1-MODEL-LEGAL-REVIEW.md) — Phase 4.1 model/licence review
+- [docs/PHASE4.2-PERSONAL-USE-MODEL-RESEARCH.md](docs/PHASE4.2-PERSONAL-USE-MODEL-RESEARCH.md) — Phase 4.2 personal-use model research
+- [docs/PHASE5.1-ONNX-GHOST-POC.md](docs/PHASE5.1-ONNX-GHOST-POC.md) — Phase 5.1 local ONNX/GHOST PoC report
 - [docs/PHASE2-REPORT.md](docs/PHASE2-REPORT.md) — Phase 2 HTTP layer (historical)
 - [docs/PHASE1-REPORT.md](docs/PHASE1-REPORT.md) — Phase 1 foundation (historical)
 - [docs/decisions/](docs/decisions/) — ADRs for the main choices
@@ -103,7 +139,8 @@ is why the local preparer always outputs a stripped, sized JPEG ≤ 10 MiB.
 - Framework: Kotlin, Jetpack Compose, AndroidX and Material 3 (Apache 2.0).
 - HTTP/JSON: OkHttp and Okio (Apache 2.0), kotlinx.serialization (Apache 2.0);
   MockWebServer is test-only (Apache 2.0). AndroidX ExifInterface (Apache 2.0).
-  See [NOTICE.md](NOTICE.md).
+- ONNX Runtime Android 1.28.0 (MIT, Microsoft Corporation) for the isolated
+  Phase 5.1 PoC; no model weights are redistributed. See [NOTICE.md](NOTICE.md).
 - Test fixtures are generated for this project: synthetic images, a tiny
   self-generated HEIC container, and synthetic EXIF data. No personal photos,
   third-party portraits, source-face photos, model weights or audio are bundled.
