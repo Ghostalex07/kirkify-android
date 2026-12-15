@@ -18,6 +18,8 @@
 
 **Sources access date:** all external URLs below were fetched/checked on **2026-12-15** unless noted. Legal statements are evidence notes, not legal advice.
 
+> **Post-Phase-5.2.2A correction (2026-12-15):** the follow-up experiment `docs/PHASE5.2.2A-ARCface-COMPATIBILITY.md` demonstrated original GHOST ArcFace encoder compatibility with `ghost_1_256.onnx` on authorized public-domain images (PASS for that isolated gate). It also corrected §H.1: original GHOST pins `insightface==0.2.1`, whose `estimate_norm(mode='None')` evaluates five pose templates `src_map[224]` and chooses the lowest-error template; frontal `src3` matches FaceFusion `arcface_112_v1`. The single `arcface_dst * 2` template discussed below reflects current InsightFace master, not original GHOST 0.2.1 behavior. This correction does not imply Android pipeline implementation; Phase 5.2.2B remains unauthorized.
+
 ---
 
 ## A. Executive summary
@@ -209,6 +211,8 @@ All sources checked 2026-12-15; YuNet details in Phase 4.1/4.2 were previously d
 ## H. Alignment / crop
 
 ### H.1 Exact original GHOST alignment (primary design)
+
+> **Correction from Phase 5.2.2A:** use original `insightface==0.2.1` five-template `estimate_norm(mode='None')` behavior (`src_map[224]`, lowest landmark error; frontal `src3` = FaceFusion `arcface_112_v1`), not the current-master `arcface_dst * 2` paragraph retained below as historical/current-master reference. See `docs/PHASE5.2.2A-ARCface-COMPATIBILITY.md` §§C/F/H.
 
 Evidence: InsightFace `python-package/insightface/utils/face_align.py` (`arcface_dst`, `estimate_norm`), GHOST `face_detect_crop_single.py`/`multi.py` and `image_processing.py`/`video_processing.py` (all fetched 2026-12-15).
 
