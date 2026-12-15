@@ -10,11 +10,16 @@ Verified on 2026-12-15:
 | Gradle wrapper | 9.9.4 |
 | Android Gradle Plugin | 9.5.3 |
 | Kotlin / KGP | 2.5.0 (AGP built-in Kotlin) |
+| Kotlin serialization plugin | 2.5.0 |
 | Compose compiler plugin | 2.5.0 |
 | compileSdk | 37.2 (minor API level 2) |
 | targetSdk | 37 |
 | minSdk | 26 |
 | Build tools | 37.0.0 |
+| OkHttp | 5.5.1 |
+| kotlinx.serialization JSON | 1.13.0 |
+| MockWebServer (`mockwebserver3-junit4`) | 5.5.1 (test only) |
+| Robolectric | 4.18.1 (test only) |
 | Android SDK | `/home/vaca/Android/Sdk` (override with `ANDROID_HOME`) |
 
 Java/Kotlin bytecode targets 17; Gradle runs on JDK 21. No global Gradle is
@@ -61,9 +66,22 @@ versionCode `1`.
 ./gradlew :app:lintDebug
 ```
 
-The suite includes JVM unit tests, ViewModel tests, a Robolectric manifest test,
-Compose UI tests for Home/About and Navigation Compose tests. Compose UI tests run
-on the JVM with Robolectric native graphics; no emulator is required for CI.
+The JVM suite needs no emulator, device or backend server. It covers:
+
+- domain catalog/state tests and ViewModel tests;
+- `ServerConfig` validation (HTTPS, loopback-only cleartext, credentials/query/
+  fragment rejection, environments, normalization);
+- DTO/mapper tests for verified success, error and health JSON, malformed
+  responses and every mapped HTTP status;
+- MockWebServer repository tests for multipart format, headers, 415/422/429/503
+  mapping, malformed bodies, timeouts, refused connections, coroutine
+  cancellation, unconfigured builds and local size/MIME/effect guards;
+- Robolectric manifest, launcher icon and debug network-security-config tests;
+- Robolectric Compose UI tests for Home/About and Navigation Compose tests.
+
+Compose tests run on the JVM with Robolectric native graphics. The release
+network-security XML is a release-only resource and is verified by inspecting
+the assembled release APK (see below), not by the debug unit test.
 
 A small device smoke test (`AppSmokeTest`) checks launch, Home → About → back
 and the deferred photo message. CI has no emulator, so it is local-only:
@@ -81,13 +99,14 @@ adb shell am start -n com.ghostalex07.kirkify.debug/com.ghostalex07.kirkify.Main
 
 ## Release signing
 
-There is no keystore in this repository and none was created for Phase 1.
+There is no keystore in this repository and none was created for Phase 1/2.
 `assembleRelease` produces `app-release-unsigned.apk`; it cannot be installed
 until signed. This is deliberate: committing a signing key would be a security
 defect.
 
 The owner must generate a key outside the repo and provide credentials through
-environment variables or an untracked `keystore.properties` before Phase 7:
+environment variables or an untracked `keystore.properties` before release
+signing is enabled:
 
 ```bash
 keytool -genkeypair -v -keystore ~/secure/kirkify-release.jks \
@@ -99,21 +118,75 @@ Never commit the `.jks`, passwords, `keystore.properties` or CI signing secrets.
 
 ## Backend configuration
 
-The typed config lives in `app/build.gradle.kts`:
+`ServerConfig` is typed and provider-neutral. Build-time values in
+`app/build.gradle.kts`:
 
 ```kotlin
+// debug
+buildConfigField("String", "SERVER_ENVIRONMENT", "\"development\"")
+buildConfigField("String", "SERVER_BASE_URL", "\"http://10.0.2.2:3000/\"")
+
+// release
 buildConfigField("String", "SERVER_ENVIRONMENT", "\"production\"")
-buildConfigField("String", "SERVER_BASE_URL", "\"\"")
+buildConfigField("String", "SERVER_BASE_URL", releaseServerUrlLiteral)
 ```
 
-Release ships unconfigured on purpose. A later phase will read an HTTPS base URL
-from an untracked Gradle property or CI secret, for example
-`providers.gradleProperty("kirkifyServerUrl")`, and pass it to the release
-`buildConfigField`. The value must pass `ServerConfig` validation (HTTPS, no
-query/fragment). Nothing in this repository points at a hosting provider.
+Release ships **unconfigured** by default (`kirkifyServerUrl` is absent, so
+`SERVER_BASE_URL=""`). No production host is committed and no absence of a URL
+blocks building or tests. To connect an independent HTTPS backend at build
+time without editing tracked files:
+
+```bash
+./gradlew :app:assembleRelease -PkirkifyServerUrl=https://api.example.invalid/
+```
+
+The value is not a secret, but it is still validated again at runtime by
+`ServerConfig`; production requires HTTPS and rejects credentials, query
+strings and fragments. An invalid value is reported as "Configuration rejected"
+in About rather than crashing. Never put tokens or API keys in `BuildConfig` or
+Gradle properties; the app does not have authentication credentials.
 
 The debug build points at `http://10.0.2.2:3000/`, the Android emulator's alias
-for the host machine. Cleartext is allowed in debug only for loopback hosts.
+for a server on the developer machine. From a physical device use `adb reverse`
+or an HTTPS deployment instead of editing the default. There is no Fly.io
+configuration, URL, token or tooling in this repository.
+
+### Calling a local backend
+
+Phase 2 implements the HTTP layer and repository tests but **does not wire
+photo selection or uploads into the UI** (Phase 3/4). To try it manually at the
+repository-test level, run the MockWebServer suite; no Python worker or ML
+models are needed:
+
+```bash
+./gradlew :app:testDebugUnitTest --tests '*HttpUploadRepositoryTest*'
+```
+
+If the original Express service is run separately on the host at port 3000, the
+debug emulator build is configured for it, but Phase 2's UI still truthfully
+reports that photo selection is coming later. The verified contract (multipart
+`image`, optional `effect`, `outputPath`, status mapping) is in
+[docs/backend-contract.md](docs/backend-contract.md).
+
+### Network policy
+
+- Release: `cleartextTrafficPermitted="false"`, system trust anchors only.
+- Debug overlay: cleartext allowed only for `localhost`, `127.0.0.1` and
+  `10.0.2.2`; every other host still requires HTTPS.
+- HTTP client: connect 10 s, write 30 s, read 75 s, call 90 s; redirects and
+  automatic retries disabled; no cookies or authentication; response reads
+  capped at 64 KiB.
+- Debug logging prints only method, path, status, duration and request ID; it
+  never logs headers, bodies, filenames or exception text. Release has no HTTP
+  logging.
+
+Inspect the release APK after building:
+
+```bash
+"$ANDROID_HOME/build-tools/37.0.0/aapt2" dump resources \
+  app/build/outputs/apk/release/app-release-unsigned.apk | grep -A2 network_security_config
+# then dump the listed res/<id>.xml with `aapt2 dump xmltree --file ...`
+```
 
 ## CI
 
@@ -123,7 +196,9 @@ dispatch:
 1. checkout, Gradle wrapper validation;
 2. Temurin JDK 21 and Android SDK 37.2/build-tools 37.0.0;
 3. `./gradlew --version`, `./gradlew projects`;
-4. unit tests, lint, debug assembly, unsigned release assembly;
+4. unit tests (including MockWebServer HTTP tests), lint, debug assembly,
+   unsigned release assembly;
 5. upload `kirkify-debug-apk` artifact (14-day retention).
 
-There are no deployment steps, secrets or hosted-backend dependencies.
+There are no deployment steps, secrets, hosting-provider dependencies or real
+backend calls in CI.

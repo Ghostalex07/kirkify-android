@@ -58,10 +58,11 @@
 
     <string name="about_backend_title">Backend status</string>
     <string name="about_backend_unconfigured">Not configured in this build. No production URL is bundled.</string>
+    <string name="about_backend_unconfigured_detail">Photo processing stays unavailable until an independent backend is configured at build time.</string>
     <string name="about_backend_configured">Configured for %1$s</string>
     <string name="about_backend_invalid">Configuration rejected: %1$s</string>
     <string name="about_backend_environment">Build environment: %1$s</string>
-    <string name="about_footer">Kirkify 0.1.0 · Phase 1 foundation · Built with Jetpack Compose</string>
+    <string name="about_footer">Kirkify 0.1.0 · Phase 2 · Built with Jetpack Compose</string>
 
     <string name="content_description_back">Back</string>
     <string name="content_description_gallery">Gallery, available later</string>

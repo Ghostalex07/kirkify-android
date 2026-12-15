@@ -12,6 +12,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.xmlpull.v1.XmlPullParser
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
@@ -72,6 +73,35 @@ class AppManifestTest {
     fun `backup is disabled`() {
         val appInfo = context.applicationInfo
         assertFalse(appInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP != 0)
+    }
+
+    @Test
+    fun `debug network security config denies cleartext except loopback`() {
+        val parser = context.resources.getXml(R.xml.network_security_config)
+        var baseCleartext: Boolean? = null
+        val cleartextDomains = mutableMapOf<String, Boolean>()
+
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            if (event == XmlPullParser.START_TAG) {
+                when (parser.name) {
+                    // Network-security attributes are unprefixed XML attributes.
+                    "base-config" -> baseCleartext = parser.getAttributeBooleanValue(
+                        null,
+                        "cleartextTrafficPermitted",
+                        true,
+                    )
+                    "domain" -> cleartextDomains[parser.nextText()] = true
+                }
+            }
+            event = parser.next()
+        }
+
+        assertEquals(false, baseCleartext)
+        assertEquals(
+            setOf("localhost", "127.0.0.1", "10.0.2.2"),
+            cleartextDomains.keys,
+        )
     }
 
     @Test

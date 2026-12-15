@@ -71,6 +71,9 @@ class AboutScreenTest {
         compose.onNodeWithText(
             "Not configured in this build. No production URL is bundled.",
         ).assertExists()
+        compose.onNodeWithText(
+            "Photo processing stays unavailable until an independent backend is configured at build time.",
+        ).assertExists()
         compose.onNodeWithText("Build environment: production").assertExists()
     }
 

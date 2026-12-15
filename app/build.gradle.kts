@@ -1,7 +1,20 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
+
+
+// Release builds may be pointed at an independent backend without committing a
+// host: ./gradlew :app:assembleRelease -PkirkifyServerUrl=https://...
+// The value is validated again by ServerConfig at runtime (HTTPS required).
+val releaseServerUrl: String = providers.gradleProperty("kirkifyServerUrl")
+    .orNull
+    ?.trim()
+    .orEmpty()
+val releaseServerUrlLiteral: String = "\"" +
+    releaseServerUrl.replace("\\", "\\\\").replace("\"", "\\\"") +
+    "\""
 
 android {
     namespace = "com.ghostalex07.kirkify"
@@ -47,13 +60,16 @@ android {
             // No production URL is invented. An independent backend must be
             // configured before release networking is enabled.
             buildConfigField("String", "SERVER_ENVIRONMENT", "\"production\"")
-            buildConfigField("String", "SERVER_BASE_URL", "\"\"")
+            buildConfigField("String", "SERVER_BASE_URL", releaseServerUrlLiteral)
         }
     }
 
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            // OkHttp's Android platform probes android.util.Log; stubs must
+            // return defaults instead of throwing in plain JVM tests.
+            isReturnDefaultValues = true
         }
     }
 
@@ -92,6 +108,8 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.okhttp)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
@@ -110,6 +128,7 @@ dependencies {
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.androidx.compose.ui.tooling)
+    testImplementation(libs.okhttp.mockwebserver)
 
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)

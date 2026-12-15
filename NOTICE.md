@@ -7,12 +7,19 @@ Bricolage Grotesque, Copyright 2023 The Bricolage Grotesque Project Authors
 The full license text ships in
 `app/src/main/assets/licenses/OFL-BricolageGrotesque.txt`.
 
-## Framework
+## Framework and libraries
 
 Kotlin — Apache License 2.0
 Jetpack Compose, AndroidX, Material 3 — Apache License 2.0
 Gradle — Apache License 2.0
-Robolectric, JUnit — see their respective licenses (test-only).
+OkHttp and Okio — Apache License 2.0 (HTTP client and I/O)
+kotlinx.serialization — Apache License 2.0 (JSON DTOs)
+MockWebServer (mockwebserver3) — Apache License 2.0 (test-only)
+Robolectric — Apache License 2.0 (test-only)
+JUnit — Eclipse Public License 1.0 (test-only).
+
+Dependency versions are pinned in `gradle/libs.versions.toml`; refer to each
+project's distribution for its full license text.
 
 ## Effect catalog and artwork
 

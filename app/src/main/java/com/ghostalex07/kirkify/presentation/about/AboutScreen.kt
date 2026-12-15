@@ -357,6 +357,16 @@ private fun BackendBlock(serverConfig: ServerConfig) {
                     color = CreamDim,
                 )
             }
+            if (endpoint is ServerEndpoint.Unconfigured) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = androidx.compose.ui.res.stringResource(
+                        R.string.about_backend_unconfigured_detail,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CreamDim,
+                )
+            }
             Spacer(Modifier.height(6.dp))
             Text(
                 text = androidx.compose.ui.res.stringResource(

@@ -1,21 +1,54 @@
 package com.ghostalex07.kirkify.core.di
 
+import com.ghostalex07.kirkify.core.network.HttpClientFactory
+import com.ghostalex07.kirkify.core.network.HttpLogger
 import com.ghostalex07.kirkify.core.server.ServerConfig
 import com.ghostalex07.kirkify.core.server.ServerEnvironment
+import com.ghostalex07.kirkify.data.repository.HttpBackendStatusRepository
+import com.ghostalex07.kirkify.data.repository.HttpUploadRepository
+import com.ghostalex07.kirkify.data.repository.UnconfiguredBackendStatusRepository
+import com.ghostalex07.kirkify.data.repository.UnconfiguredUploadRepository
+import com.ghostalex07.kirkify.domain.repository.BackendStatusRepository
+import com.ghostalex07.kirkify.domain.repository.UploadRepository
 
 /**
  * Manual dependency container.
  *
- * Phase 1 has two collaborators, both pure and testable, so Hilt would add a
- * compiler plugin, generated code and build time without removing real
- * complexity. Phase 2 can add repositories here and keep the same call sites.
+ * The HTTP client is created once (connection pool + dispatcher) and is only
+ * touched when a repository is actually used. No framework is needed for two
+ * repositories.
  */
 interface AppContainer {
     val serverConfig: ServerConfig
+    val uploadRepository: UploadRepository
+    val backendStatusRepository: BackendStatusRepository
 }
 
 class DefaultAppContainer(
     override val serverConfig: ServerConfig,
+    private val appVersion: String,
+    private val httpLogger: HttpLogger = HttpLogger.None,
 ) : AppContainer {
+
     val environment: ServerEnvironment get() = serverConfig.environment
+
+    private val client by lazy {
+        HttpClientFactory.create(appVersion = appVersion, logger = httpLogger)
+    }
+
+    override val uploadRepository: UploadRepository by lazy {
+        if (serverConfig.configuredBaseUrl() == null) {
+            UnconfiguredUploadRepository()
+        } else {
+            HttpUploadRepository(client, serverConfig)
+        }
+    }
+
+    override val backendStatusRepository: BackendStatusRepository by lazy {
+        if (serverConfig.configuredBaseUrl() == null) {
+            UnconfiguredBackendStatusRepository()
+        } else {
+            HttpBackendStatusRepository(client, serverConfig)
+        }
+    }
 }
