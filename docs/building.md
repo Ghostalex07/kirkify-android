@@ -74,13 +74,18 @@ versioned source and the generated asset stays under ignored `build/`:
 KIRKIFY_GHOST_MODEL_PATH=/absolute/local/ghost_1_256.onnx ./gradlew :app:assembleDebug
 ```
 
-Gradle computes the file size/SHA-256 at configuration time and injects
-`GHOST_MODEL_BUNDLED`, `GHOST_MODEL_SHA256`, `GHOST_MODEL_SIZE` into that local
-BuildConfig. At runtime the app copies the bundled asset into private
+The persistent private model used for Phase 5.1.1 verification lives outside
+the repository at `~/models/kirkify/ghost/ghost_1_256.onnx` (size 514,902,950
+bytes, SHA-256 `4eac28021ae80128e9262080cf0da850e3190e41862650c9e805f9a516b3e924`).
+It is never committed or included in CI. Gradle computes the file size/SHA-256
+at configuration time and injects `GHOST_MODEL_BUNDLED`,
+`GHOST_MODEL_SHA256`, `GHOST_MODEL_SIZE` into that local BuildConfig. At runtime
+the app copies the bundled asset into private
 `filesDir/models/ghost_1_256.onnx`, verifies size/SHA-256, atomically moves it
 into place and never overwrites a valid model with an incomplete copy. Without
 the property/env (CI/default), the build is weight-free and the PoC reports
-missing/not-configured errors. No model is downloaded or fabricated.
+missing/not-configured errors. No model is downloaded by the app/build or
+fabricated; the acquisition step in Phase 5.1.1 was manual/private.
 
 - Debug ABI filters: `arm64-v8a`, `x86_64` (emulator); release: `arm64-v8a`.
 - Real-model instrumentation test
@@ -144,12 +149,14 @@ adb wait-for-device
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-Verified on the local API 36 (`appium_api36`) emulator: 9 device tests run
-(8 pass, 1 model-dependent GHOST test skipped because no private model is
-bundled) including runtime-init/missing-model/no-telemetry-provider checks; see
-`docs/PHASE5.1-ONNX-GHOST-POC.md`. Runtime results there are emulator-only, not
-phone performance benchmarks. The real gallery picker and system camera flow
-were also exercised manually on
+Verified on the local API 36 (`appium_api36`) emulator: default weight-free
+run has 9 device tests (8 pass, 1 model-dependent GHOST test skipped); local
+model-enabled run with `-PkirkifyGhostModelPath=~/models/kirkify/ghost/ghost_1_256.onnx`
+passes all 9/9 including real private model SHA/load/metadata/CPU inference
+with synthetic tensors; see `docs/PHASE5.1-ONNX-GHOST-POC.md` and
+`docs/PHASE5.1.1-GHOST-MODEL-ACQUISITION.md`. Runtime results there are
+emulator-only, not phone performance benchmarks. The real gallery picker and
+system camera flow were also exercised manually on
 that emulator (pick a pushed photo, take a camera picture, preview, cancel
 picker keeping preview); see `docs/PHASE3-REPORT.md`. HEIC conversion requires
 API 28+ platform decoder support; API 26–27 returns a typed error.

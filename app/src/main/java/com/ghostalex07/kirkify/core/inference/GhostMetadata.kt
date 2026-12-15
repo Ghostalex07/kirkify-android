@@ -52,7 +52,10 @@ data class GhostInferenceOutput(
     val shape: List<Long>,
     val values: FloatArray,
     val nonFiniteCount: Int,
-)
+) {
+    override fun toString(): String =
+        "GhostInferenceOutput(name=$name, shape=$shape, values=${values.size}, nonFiniteCount=$nonFiniteCount)"
+}
 
 data class GhostModelMetadata(
     val inputs: List<GhostTensorSpec>,

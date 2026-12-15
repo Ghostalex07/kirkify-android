@@ -40,6 +40,9 @@ data class GhostInferenceResult(
     val outputs: List<GhostInferenceOutput>,
 ) {
     val hasNonFiniteValues: Boolean get() = outputs.any { it.nonFiniteCount > 0 }
+
+    override fun toString(): String =
+        "GhostInferenceResult(inferenceMillis=$inferenceMillis, outputs=$outputs)"
 }
 
 /**

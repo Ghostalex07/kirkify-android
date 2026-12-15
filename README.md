@@ -5,14 +5,16 @@ and Material 3. It presents 13 original effects in a warm dark studio interface
 and is architected for integration with an independent Kirkify backend: remote
 processing is planned, and the project is being delivered in phases.
 
-**Status: Phase 5.1 — isolated local ONNX Runtime + GHOST PoC foundation
-(0.1.0).** The user-facing app behaviour remains the Phase 3 local photo flow
-(below). Phases 4/4.1/4.2 were research/documentation only. Phase 5.1 adds
-isolated ONNX Runtime Android 1.28.0 and owner-provided GHOST 1-block
-integrity/load/metadata/inference code and tests under `core/inference`; it is
-not wired into the UI or pipeline. **Real GHOST model validation is BLOCKED
-until the owner supplies the private model locally; no weights are bundled in
-the public repository or CI.**
+**Status: Phase 5.1.1 — private GHOST 1-block model verified in isolated
+Android PoC (0.1.0).** The user-facing app behaviour remains the Phase 3 local
+photo flow (below). Phases 4/4.1/4.2 were research/documentation only. Phase 5.1
+added isolated ONNX Runtime Android 1.28.0 and owner-provided GHOST 1-block
+integrity/load/metadata/inference code and tests under `core/inference`; Phase
+5.1.1 acquired the private `ghost_1_256.onnx` outside Git and verified real
+metadata/CPU inference on the API 36 x86_64 emulator (synthetic tensors only;
+no face-swap pipeline). Nothing is wired into the UI or pipeline; **no weights
+are bundled in the public repository or CI** and the model remains private at
+`~/models/kirkify/ghost/ghost_1_256.onnx`.
 
 Phase 1 delivered the effect catalog, selection, navigation, About/Privacy
 screen, theming and build pipeline. Phase 2 added the HTTP layer ready for an
@@ -73,9 +75,10 @@ nothing.
 - **Runtime code:** streaming SHA-256, app-private model store with
   size/SHA/atomic/corruption/insufficient-space handling, metadata
   inspection/validation, CPU session load/inference wrapper with cleanup and
-  typed errors. Real model load/metadata/inference is **BLOCKED/pending** in
-  this environment because no owner model exists; no model was downloaded,
-  created or substituted.
+  typed errors. Phase 5.1.1 verified real private model load/metadata/inference
+  on the API 36 x86_64 emulator using synthetic tensors; see
+  [docs/PHASE5.1.1-GHOST-MODEL-ACQUISITION.md](docs/PHASE5.1.1-GHOST-MODEL-ACQUISITION.md).
+  No model weights are committed to Git or CI; face-swap preprocessing remains Phase 5.2.
 - **ABI filters:** debug `arm64-v8a` + `x86_64` (emulator); release
   `arm64-v8a` only. No model weights, portraits or personal images are in the
   repository or CI.
@@ -113,6 +116,7 @@ Full instructions, backend configuration and signing notes live in
 - [docs/PHASE4.1-MODEL-LEGAL-REVIEW.md](docs/PHASE4.1-MODEL-LEGAL-REVIEW.md) — Phase 4.1 model/licence review
 - [docs/PHASE4.2-PERSONAL-USE-MODEL-RESEARCH.md](docs/PHASE4.2-PERSONAL-USE-MODEL-RESEARCH.md) — Phase 4.2 personal-use model research
 - [docs/PHASE5.1-ONNX-GHOST-POC.md](docs/PHASE5.1-ONNX-GHOST-POC.md) — Phase 5.1 local ONNX/GHOST PoC report
+- [docs/PHASE5.1.1-GHOST-MODEL-ACQUISITION.md](docs/PHASE5.1.1-GHOST-MODEL-ACQUISITION.md) — Phase 5.1.1 private GHOST model acquisition/verification report
 - [docs/PHASE2-REPORT.md](docs/PHASE2-REPORT.md) — Phase 2 HTTP layer (historical)
 - [docs/PHASE1-REPORT.md](docs/PHASE1-REPORT.md) — Phase 1 foundation (historical)
 - [docs/decisions/](docs/decisions/) — ADRs for the main choices

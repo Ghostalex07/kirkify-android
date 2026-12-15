@@ -139,20 +139,27 @@ class GhostOnnxInstrumentedTest {
             }
             val pssAfterLoad = Debug.getPss()
             val first = engine.infer(syntheticInputs)
-            assertTrue("First inference failed: $first", first is GhostPocResult.Success)
+            assertTrue(
+                "First inference failed: ${(first as? GhostPocResult.Failure)?.error}",
+                first is GhostPocResult.Success,
+            )
             val firstResult = (first as GhostPocResult.Success).value
             assertFalse("Output contains NaN/Inf", firstResult.hasNonFiniteValues)
             assertTrue(firstResult.outputs.isNotEmpty())
             firstResult.outputs.forEach { output ->
                 log(
                     "output=${output.name} shape=${output.shape} values=${output.values.size} " +
+                        "min=${output.values.minOrNull()} max=${output.values.maxOrNull()} " +
                         "nonFinite=${output.nonFiniteCount}",
                 )
             }
             val times = mutableListOf<Long>()
             repeat(3) {
                 val run = engine.infer(syntheticInputs)
-                assertTrue("Repeat inference failed: $run", run is GhostPocResult.Success)
+                assertTrue(
+                    "Repeat inference failed: ${(run as? GhostPocResult.Failure)?.error}",
+                    run is GhostPocResult.Success,
+                )
                 val result = (run as GhostPocResult.Success).value
                 assertFalse(result.hasNonFiniteValues)
                 times += result.inferenceMillis
