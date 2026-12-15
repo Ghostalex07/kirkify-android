@@ -5,10 +5,13 @@ and Material 3. It presents 13 original effects in a warm dark studio interface
 and is architected for integration with an independent Kirkify backend: remote
 processing is planned, and the project is being delivered in phases.
 
-**Status: Phase 5.1.1 — private GHOST 1-block model verified in isolated
-Android PoC (0.1.0).** The user-facing app behaviour remains the Phase 3 local
-photo flow (below). Phases 4/4.1/4.2 were research/documentation only. Phase 5.1
-added isolated ONNX Runtime Android 1.28.0 and owner-provided GHOST 1-block
+**Status: Phase 5.2.1 — design/research only; face pipeline not implemented.
+Phase 5.1.1 verified the private GHOST 1-block model in the isolated Android
+PoC (0.1.0).** The user-facing app behaviour remains the Phase 3 local photo
+flow (below). Phases 4/4.1/4.2 and Phase 5.2.1 were research/documentation
+only; Phase 5.2.1 produced a conditional design and found identity-encoder
+compatibility still pending (PARTIAL, not PASS). Phase 5.1 added isolated ONNX
+Runtime Android 1.28.0 and owner-provided GHOST 1-block
 integrity/load/metadata/inference code and tests under `core/inference`; Phase
 5.1.1 acquired the private `ghost_1_256.onnx` outside Git and verified real
 metadata/CPU inference on the API 36 x86_64 emulator (synthetic tensors only;
@@ -117,6 +120,7 @@ Full instructions, backend configuration and signing notes live in
 - [docs/PHASE4.2-PERSONAL-USE-MODEL-RESEARCH.md](docs/PHASE4.2-PERSONAL-USE-MODEL-RESEARCH.md) — Phase 4.2 personal-use model research
 - [docs/PHASE5.1-ONNX-GHOST-POC.md](docs/PHASE5.1-ONNX-GHOST-POC.md) — Phase 5.1 local ONNX/GHOST PoC report
 - [docs/PHASE5.1.1-GHOST-MODEL-ACQUISITION.md](docs/PHASE5.1.1-GHOST-MODEL-ACQUISITION.md) — Phase 5.1.1 private GHOST model acquisition/verification report
+- [docs/PHASE5.2.1-FACE-PIPELINE-DESIGN.md](docs/PHASE5.2.1-FACE-PIPELINE-DESIGN.md) — Phase 5.2.1 research/model compatibility/face pipeline design (PARTIAL; no implementation)
 - [docs/PHASE2-REPORT.md](docs/PHASE2-REPORT.md) — Phase 2 HTTP layer (historical)
 - [docs/PHASE1-REPORT.md](docs/PHASE1-REPORT.md) — Phase 1 foundation (historical)
 - [docs/decisions/](docs/decisions/) — ADRs for the main choices
