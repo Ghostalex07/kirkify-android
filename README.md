@@ -5,19 +5,22 @@ and Material 3. It presents 13 original effects in a warm dark studio interface
 and is architected for integration with an independent Kirkify backend: remote
 processing is planned, and the project is being delivered in phases.
 
-**Status: Phase 5.2.2B — experimental GHOST alignment/blending validation
-complete (isolated, PASS with documented degraded/reject limits); Android
-face pipeline not implemented.** The user-facing app behaviour remains the
-Phase 3 local photo flow (below). Phases 4/4.1/4.2 and 5.2.1 were
-research/documentation only; Phase 5.2.2A validated the original GHOST ArcFace
-encoder compatibility gate. Phase 5.2.2B reproduced all five InsightFace
-0.2.1 alignment templates, compared SCRFD/YuNet landmark compatibility, ran
-real GHOST full-image composites across orientations, inverse transforms,
-blending/color-correction variants, difficult cases and multi-face images with
-authorized public-domain test assets, and proposed future Android contracts;
-strong profiles/occlusions are classified degraded/reject and no Android
-pipeline/embeddings were implemented. Phase 5.1 added isolated ONNX Runtime
-Android 1.28.0 and owner-provided GHOST 1-block
+**Status: Phase 5.2.3 — production-readiness and technical decision gate
+completed (research/audit/documentation only); no Android pipeline
+implemented.** The user-facing app behaviour remains the Phase 3 local photo
+flow (below). Phases 4/4.1/4.2 and 5.2.1 were research/documentation only;
+Phase 5.2.2A validated the original GHOST ArcFace encoder compatibility gate;
+Phase 5.2.2B experimentally validated alignment/blending/multi-face on
+authorized public-domain assets with documented degraded/reject limits. Phase
+5.2.3 audited detector alternatives/licences, the 27 effect portraits,
+pure-Kotlin vs OpenCV Android, private offline asset packaging, physical-device
+benchmark planning, final component architecture, and the HTTP-layer removal
+plan, producing R1–R8 decisions: R4 pure Kotlin core, R5 private APK
+build-generated asset packaging, R7 HTTP removal plan, and R2 primary blending
+algorithm are decided; R1 detector (SCRFD conditional/MediaPipe backup), R2
+thresholds, R6 device minimums, and R3/R8 portrait/effect rights remain
+conditional or blocked pending owner decisions/benchmarks. Phase 5.1 added
+isolated ONNX Runtime Android 1.28.0 and owner-provided GHOST 1-block
 integrity/load/metadata/inference code and tests under `core/inference`; Phase
 5.1.1 acquired the private `ghost_1_256.onnx` outside Git and verified real
 metadata/CPU inference on the API 36 x86_64 emulator (synthetic tensors only;
@@ -130,6 +133,7 @@ Full instructions, backend configuration and signing notes live in
 - [docs/PHASE5.2.1-FACE-PIPELINE-DESIGN.md](docs/PHASE5.2.1-FACE-PIPELINE-DESIGN.md) — Phase 5.2.1 research/model compatibility/face pipeline design (PARTIAL; no implementation)
 - [docs/PHASE5.2.2A-ARCface-COMPATIBILITY.md](docs/PHASE5.2.2A-ARCface-COMPATIBILITY.md) — Phase 5.2.2A original GHOST ArcFace encoder compatibility gate (PASS, isolated experiment)
 - [docs/PHASE5.2.2B-ALIGNMENT-BLENDING-VALIDATION.md](docs/PHASE5.2.2B-ALIGNMENT-BLENDING-VALIDATION.md) — Phase 5.2.2B experimental alignment/blending/multi-face validation (isolated; no Android implementation)
+- [docs/PHASE5.2.3-PRODUCTION-READINESS.md](docs/PHASE5.2.3-PRODUCTION-READINESS.md) — Phase 5.2.3 production-readiness audit and R1–R8 technical decision gate (research/documentation only)
 - [docs/PHASE2-REPORT.md](docs/PHASE2-REPORT.md) — Phase 2 HTTP layer (historical)
 - [docs/PHASE1-REPORT.md](docs/PHASE1-REPORT.md) — Phase 1 foundation (historical)
 - [docs/decisions/](docs/decisions/) — ADRs for the main choices
