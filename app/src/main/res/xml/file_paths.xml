@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Camera captures are written here by the system camera app through a
+         temporary FileProvider grant. App-private cache, never shared storage. -->
+    <cache-path name="camera_captures" path="camera_captures/" />
+</paths>

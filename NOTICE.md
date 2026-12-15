@@ -14,6 +14,7 @@ Jetpack Compose, AndroidX, Material 3 — Apache License 2.0
 Gradle — Apache License 2.0
 OkHttp and Okio — Apache License 2.0 (HTTP client and I/O)
 kotlinx.serialization — Apache License 2.0 (JSON DTOs)
+AndroidX ExifInterface — Apache License 2.0 (EXIF orientation/metadata)
 MockWebServer (mockwebserver3) — Apache License 2.0 (test-only)
 Robolectric — Apache License 2.0 (test-only)
 JUnit — Eclipse Public License 1.0 (test-only).

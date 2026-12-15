@@ -1,9 +1,7 @@
 package com.ghostalex07.kirkify
 
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -31,12 +29,10 @@ class AppSmokeTest {
     }
 
     @Test
-    fun choosePhotoDoesNotFakeProcessing() {
-        val expected = compose.activity.getString(R.string.msg_photo_later)
-        compose.onNodeWithTag("choose_photo_button").performScrollTo().performClick()
-        compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText(expected).fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithText(expected).assertExists()
+    fun homeExposesPhotoSourceActionsWithoutProcessingPlaceholder() {
+        compose.onNodeWithTag("choose_photo_button").performScrollTo().assertExists()
+        compose.onNodeWithTag("gallery_action").performScrollTo().assertExists()
+        compose.onNodeWithTag("camera_action").performScrollTo().assertExists()
+        compose.onNodeWithTag("process_placeholder").assertDoesNotExist()
     }
 }

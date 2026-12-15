@@ -105,6 +105,20 @@ class AppManifestTest {
     }
 
     @Test
+    fun `camera fileprovider is non-exported with temporary grant and no permission`() {
+        val provider = context.packageManager.resolveContentProvider(
+            "${context.packageName}.fileprovider",
+            0,
+        )
+        assertTrue("Camera FileProvider should be declared", provider != null)
+        provider!!
+        assertFalse(provider.exported)
+        assertTrue(provider.grantUriPermissions)
+        assertEquals(0, provider.readPermission?.length ?: 0)
+        assertEquals(0, provider.writePermission?.length ?: 0)
+    }
+
+    @Test
     fun `launcher icon is a real adaptive icon`() {
         val drawable = context.getDrawable(R.mipmap.ic_launcher)
         assertTrue(drawable is AdaptiveIconDrawable)

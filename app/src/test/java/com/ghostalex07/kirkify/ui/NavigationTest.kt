@@ -1,14 +1,11 @@
 package com.ghostalex07.kirkify.ui
 
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ghostalex07.kirkify.MainActivity
-import com.ghostalex07.kirkify.R
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,12 +41,21 @@ class NavigationTest {
     }
 
     @Test
-    fun choosePhotoShowsTruthfulSnackbar() {
-        val expected = compose.activity.getString(R.string.msg_photo_later)
+    fun activityRecreationKeepsHomeScreenAndStateCoherent() {
+        compose.onNodeWithTag("home_headline").assertExists()
+        compose.activityRule.scenario.recreate()
+        compose.waitForIdle()
+        compose.onNodeWithTag("home_headline").assertExists()
+        compose.onNodeWithTag("about_button").assertExists()
+    }
+
+    @Test
+    fun choosePhotoNeverShowsFakeProcessingOrPreview() {
         compose.onNodeWithTag("choose_photo_button").performScrollTo().performClick()
-        compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText(expected).fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithText(expected).assertExists()
+        compose.waitForIdle()
+        compose.onNodeWithTag("home_headline").assertExists()
+        compose.onNodeWithTag("photo_preparing").assertDoesNotExist()
+        compose.onNodeWithTag("photo_preview_card").assertDoesNotExist()
+        compose.onNodeWithTag("process_placeholder").assertDoesNotExist()
     }
 }

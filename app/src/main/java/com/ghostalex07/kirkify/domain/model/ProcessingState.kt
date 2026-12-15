@@ -1,8 +1,11 @@
 package com.ghostalex07.kirkify.domain.model
 
+import com.ghostalex07.kirkify.domain.photo.PreparedPhoto
+import com.ghostalex07.kirkify.domain.photo.PhotoPreparationError
+
 /**
- * Domain-level photo reference. Phase 1 never creates one: the picker is
- * intentionally not wired until the photo pipeline lands.
+ * Domain-level photo metadata. Phase 3 populates it with the prepared JPEG's
+ * type and final byte length (never a local path or source filename).
  */
 data class PhotoDraft(
     val displayName: String,
@@ -15,8 +18,9 @@ data class PhotoDraft(
 value class ResultId(val value: String)
 
 /**
- * Every state the casting flow is designed to support. Phase 1 can only
- * reach [Idle]; the rest are architectural seams and are covered by tests.
+ * Every state the casting flow is designed to support. Phase 3 reaches
+ * [Idle], [PreparingImage], [Preview] and [Error] for local photo preparation;
+ * upload/processing/result states remain Phase 4 seams.
  */
 sealed interface ProcessingState {
 
@@ -24,7 +28,7 @@ sealed interface ProcessingState {
 
     data class PreparingImage(val sourceName: String) : ProcessingState
 
-    data class Preview(val photo: PhotoDraft) : ProcessingState
+    data class Preview(val photo: PreparedPhoto) : ProcessingState
 
     data class Uploading(val progress: Float?) : ProcessingState
 
@@ -35,6 +39,7 @@ sealed interface ProcessingState {
     data class Error(
         val message: String,
         val retryable: Boolean,
+        val preparationError: PhotoPreparationError? = null,
     ) : ProcessingState
 
     data object Offline : ProcessingState

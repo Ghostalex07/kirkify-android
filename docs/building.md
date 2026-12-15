@@ -18,6 +18,7 @@ Verified on 2026-12-15:
 | Build tools | 37.0.0 |
 | OkHttp | 5.5.1 |
 | kotlinx.serialization JSON | 1.13.0 |
+| AndroidX ExifInterface | 1.4.2 |
 | MockWebServer (`mockwebserver3-junit4`) | 5.5.1 (test only) |
 | Robolectric | 4.18.1 (test only) |
 | Android SDK | `/home/vaca/Android/Sdk` (override with `ANDROID_HOME`) |
@@ -68,7 +69,8 @@ versionCode `1`.
 
 The JVM suite needs no emulator, device or backend server. It covers:
 
-- domain catalog/state tests and ViewModel tests;
+- domain catalog/state tests and ViewModel tests (gallery/camera launch,
+  cancellation, typed errors, older-preparation race, camera target deletion);
 - `ServerConfig` validation (HTTPS, loopback-only cleartext, credentials/query/
   fragment rejection, environments, normalization);
 - DTO/mapper tests for verified success, error and health JSON, malformed
@@ -76,19 +78,42 @@ The JVM suite needs no emulator, device or backend server. It covers:
 - MockWebServer repository tests for multipart format, headers, 415/422/429/503
   mapping, malformed bodies, timeouts, refused connections, coroutine
   cancellation, unconfigured builds and local size/MIME/effect guards;
-- Robolectric manifest, launcher icon and debug network-security-config tests;
-- Robolectric Compose UI tests for Home/About and Navigation Compose tests.
+- PhotoPreparer tests (Robolectric native graphics): JPEG/PNG/WebP, alpha
+  flattening, corrupt/empty/unsupported, inaccessible URI, all EXIF orientations
+  + GPS stripping, 2560 px downscale without upscaling, aspect ratio, dimension
+  caps, tight byte-budget compression ladder, impossible 10 MiB limit,
+  self-generated HEIC fixture, cancellation and temp/orphan cleanup;
+- Photo integration tests: FileProvider content URI end-to-end through
+  ContentResolver, missing content URI, abandoned camera cleanup, delete outside
+  cache refusal; preview decoder bounded decode tests;
+- Robolectric manifest (FileProvider flags), launcher icon and debug
+  network-security-config tests;
+- Robolectric Compose UI tests for 13 effects, preparing/preview/Phase-4
+  placeholder, awaiting/cancelled/error states, Home/About and navigation.
 
 Compose tests run on the JVM with Robolectric native graphics. The release
 network-security XML is a release-only resource and is verified by inspecting
 the assembled release APK (see below), not by the debug unit test.
 
-A small device smoke test (`AppSmokeTest`) checks launch, Home → About → back
-and the deferred photo message. CI has no emulator, so it is local-only:
+### Device/emulator tests
+
+`androidTest` contains an app smoke test and real-device Phase 3 checks:
+HEIC→JPEG through the real ContentResolver/FileProvider, JPEG capture round
+trip, and camera/photo-picker intent resolution. CI has no emulator, so these
+are local-only:
 
 ```bash
-./gradlew :app:connectedDebugAndroidTest   # requires a running emulator/device
+export ANDROID_HOME="$HOME/Android/Sdk"
+"$ANDROID_HOME/emulator/emulator" -avd <avd-name> -no-window -no-audio   -no-snapshot -gpu swiftshader_indirect &
+adb wait-for-device
+./gradlew :app:connectedDebugAndroidTest
 ```
+
+Verified on the local API 36 (`appium_api36`) emulator: 5 device tests pass.
+The real gallery picker and system camera flow were also exercised manually on
+that emulator (pick a pushed photo, take a camera picture, preview, cancel
+picker keeping preview); see `docs/PHASE3-REPORT.md`. HEIC conversion requires
+API 28+ platform decoder support; API 26–27 returns a typed error.
 
 Manual launch:
 
@@ -115,6 +140,18 @@ keytool -genkeypair -v -keystore ~/secure/kirkify-release.jks \
 
 Then add a `signingConfigs.release` block that reads the untracked properties.
 Never commit the `.jks`, passwords, `keystore.properties` or CI signing secrets.
+
+## Photo pipeline behavior
+
+- Inputs: JPEG, PNG, WebP, HEIC/HEIF (API 28+ where platform decoder supports
+  it). Output: metadata-stripped JPEG, max side 2560 px, transparent areas on
+  white, ≤ 10 MiB actual file size.
+- The photo flow is local only and **never calls the network** in this phase.
+  The Phase 2 HTTP repositories remain unwired from presentation; no
+  `POST /api/upload` exists in the UI. See `docs/backend-contract.md`.
+- Temp files live only under app-private `cacheDir/prepared/` and
+  `cacheDir/camera_captures/`; camera capture uses a non-exported FileProvider
+  (`${applicationId}.fileprovider`) with a cache-path grant.
 
 ## Backend configuration
 

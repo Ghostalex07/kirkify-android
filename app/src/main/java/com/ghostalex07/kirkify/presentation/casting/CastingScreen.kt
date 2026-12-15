@@ -1,5 +1,10 @@
 package com.ghostalex07.kirkify.presentation.casting
 
+import android.graphics.Bitmap
+import androidx.core.net.toUri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -29,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -36,15 +42,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -53,7 +61,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -65,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ghostalex07.kirkify.data.photo.PhotoPreviewDecoder
 import com.ghostalex07.kirkify.R
 import com.ghostalex07.kirkify.core.designsystem.ArrowRightGlyph
 import com.ghostalex07.kirkify.core.designsystem.CameraGlyph
@@ -84,32 +95,57 @@ import com.ghostalex07.kirkify.core.designsystem.Sand
 import com.ghostalex07.kirkify.core.designsystem.StudioBackground
 import com.ghostalex07.kirkify.domain.model.Effect
 import com.ghostalex07.kirkify.domain.model.EffectCatalog
+import com.ghostalex07.kirkify.domain.model.ProcessingState
+import com.ghostalex07.kirkify.domain.photo.CameraCaptureStore
+import com.ghostalex07.kirkify.domain.photo.PhotoPreparationError
+import com.ghostalex07.kirkify.domain.photo.PhotoPreparer
+import com.ghostalex07.kirkify.domain.photo.PreparedPhoto
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
 
 @Composable
 fun CastingRoute(
+    photoPreparer: PhotoPreparer,
+    cameraCaptureStore: CameraCaptureStore,
     onOpenAbout: () -> Unit,
-    viewModel: CastingViewModel = viewModel(),
+    viewModel: CastingViewModel = viewModel(
+        factory = CastingViewModel.factory(photoPreparer, cameraCaptureStore),
+    ),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
-    val photoMessage = androidx.compose.ui.res.stringResource(R.string.msg_photo_later)
 
-    LaunchedEffect(viewModel, photoMessage) {
-        viewModel.events.collectLatest { event ->
-            val message = when (event) {
-                CastingEvent.PhotoSelectionDeferred,
-                CastingEvent.GalleryDeferred,
-                CastingEvent.CameraDeferred,
-                -> photoMessage
+    val galleryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri -> viewModel.onGalleryResult(uri?.toString()) }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture(),
+    ) { success -> viewModel.onCameraResult(success) }
+
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collectLatest { effect ->
+            when (effect) {
+                CastingEffect.LaunchGallery -> try {
+                    galleryLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                    )
+                } catch (_: Exception) {
+                    viewModel.onGalleryLaunchFailed()
+                }
+                is CastingEffect.LaunchCamera -> try {
+                    cameraLauncher.launch(effect.uri.toUri())
+                } catch (_: Exception) {
+                    viewModel.onCameraLaunchFailed()
+                }
             }
-            snackbarHostState.showSnackbar(message)
         }
     }
 
     CastingScreen(
         state = state,
-        snackbarHostState = snackbarHostState,
         onEffectSelected = viewModel::onEffectSelected,
         onChoosePhoto = viewModel::onChoosePhoto,
         onGallery = viewModel::onGallery,
@@ -121,7 +157,6 @@ fun CastingRoute(
 @Composable
 fun CastingScreen(
     state: CastingUiState,
-    snackbarHostState: SnackbarHostState,
     onEffectSelected: (Effect) -> Unit,
     onChoosePhoto: () -> Unit,
     onGallery: () -> Unit,
@@ -131,17 +166,6 @@ fun CastingScreen(
     Scaffold(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = {
-            SnackbarHost(snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    containerColor = InkSoft,
-                    contentColor = Cream,
-                    actionColor = Lime,
-                    shape = RoundedCornerShape(16.dp),
-                )
-            }
-        },
     ) { padding ->
         StudioBackground {
             Column(
@@ -168,7 +192,10 @@ fun CastingScreen(
                 Spacer(Modifier.height(18.dp))
                 SelectedEffectCard(effect = state.selectedEffect)
                 Spacer(Modifier.height(34.dp))
+                PhotoWorkspace(state = state, onChooseAnother = onChoosePhoto)
+                Spacer(Modifier.height(18.dp))
                 PhotoCallToAction(
+                    state = state,
                     onChoosePhoto = onChoosePhoto,
                     onGallery = onGallery,
                     onCamera = onCamera,
@@ -550,11 +577,395 @@ private fun SelectedEffectCard(effect: Effect) {
 }
 
 @Composable
+private fun PhotoWorkspace(
+    state: CastingUiState,
+    onChooseAnother: () -> Unit,
+) {
+    val hasPickerContent = state.pickerState !is PhotoPickerState.Idle
+    val hasProcessingContent = when (state.processingState) {
+        is ProcessingState.PreparingImage,
+        is ProcessingState.Preview,
+        is ProcessingState.Error,
+        -> true
+        else -> false
+    }
+    if (!hasPickerContent && !hasProcessingContent) return
+
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("photo_workspace"),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        when (val picker = state.pickerState) {
+            PhotoPickerState.Idle -> Unit
+            is PhotoPickerState.Awaiting -> StatusStrip(
+                text = androidx.compose.ui.res.stringResource(
+                    when (picker.source) {
+                        PhotoSource.Gallery -> R.string.photo_picker_awaiting_gallery
+                        PhotoSource.Camera -> R.string.photo_picker_awaiting_camera
+                    },
+                ),
+                tag = "picker_awaiting",
+            )
+            is PhotoPickerState.Cancelled -> StatusStrip(
+                text = androidx.compose.ui.res.stringResource(R.string.photo_picker_cancelled),
+                tag = "picker_cancelled",
+            )
+            is PhotoPickerState.Failed -> ErrorPanel(
+                title = androidx.compose.ui.res.stringResource(R.string.photo_selection_error_title),
+                message = selectionErrorMessage(picker.error),
+                tag = "selection_error",
+                retryable = picker.source != PhotoSource.Gallery,
+            )
+        }
+
+        when (val processing = state.processingState) {
+            is ProcessingState.PreparingImage -> PreparingCard(processing)
+            is ProcessingState.Preview -> PreviewCard(
+                photo = processing.photo,
+                effect = state.selectedEffect,
+                onChooseAnother = onChooseAnother,
+            )
+            is ProcessingState.Error -> ErrorPanel(
+                title = androidx.compose.ui.res.stringResource(R.string.photo_error_title),
+                message = processing.preparationError?.let { preparationErrorMessage(it) }
+                    ?: processing.message,
+                tag = "preparation_error",
+                retryable = processing.retryable,
+            )
+            else -> Unit
+        }
+    }
+}
+
+@Composable
+private fun StatusStrip(text: String, tag: String) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = InkRaised,
+        border = BorderStroke(1.dp, Line),
+        modifier = Modifier.fillMaxWidth().testTag(tag),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(6.dp).background(Coral, CircleShape))
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                color = CreamDim,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PreparingCard(state: ProcessingState.PreparingImage) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = InkRaised,
+        border = BorderStroke(1.dp, Line),
+        modifier = Modifier.fillMaxWidth().testTag("photo_preparing"),
+    ) {
+        Row(
+            modifier = Modifier.padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(22.dp),
+                color = Lime,
+                trackColor = Cream.copy(alpha = 0.12f),
+                strokeWidth = 2.5.dp,
+            )
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text(
+                    text = androidx.compose.ui.res.stringResource(R.string.photo_preparing_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Cream,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = androidx.compose.ui.res.stringResource(R.string.photo_preparing_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CreamDim,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = state.sourceName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Sand,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewCard(
+    photo: PreparedPhoto,
+    effect: Effect,
+    onChooseAnother: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = InkRaised,
+        border = BorderStroke(1.dp, Lime.copy(alpha = 0.4f)),
+        modifier = Modifier.fillMaxWidth().testTag("photo_preview_card"),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                text = androidx.compose.ui.res.stringResource(R.string.photo_preview_title).uppercase(),
+                style = MaterialTheme.typography.labelMedium,
+                color = Lime,
+            )
+            Spacer(Modifier.height(12.dp))
+            PhotoPreviewImage(photo)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = androidx.compose.ui.res.stringResource(
+                    R.string.photo_preview_meta,
+                    photo.widthPx,
+                    photo.heightPx,
+                    formatBytes(photo.draft.sizeBytes),
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = Cream,
+                modifier = Modifier.testTag("photo_preview_meta"),
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = androidx.compose.ui.res.stringResource(R.string.photo_preview_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = Sand,
+            )
+            Spacer(Modifier.height(16.dp))
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = Cream.copy(alpha = 0.08f),
+                border = BorderStroke(1.dp, Cream.copy(alpha = 0.16f)),
+                modifier = Modifier.fillMaxWidth().testTag("process_placeholder"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = androidx.compose.ui.res.stringResource(
+                            R.string.photo_process_placeholder,
+                            effect.displayName,
+                        ),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Cream.copy(alpha = 0.55f),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = androidx.compose.ui.res.stringResource(R.string.photo_process_phase4),
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+                        color = Coral,
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = androidx.compose.ui.res.stringResource(R.string.photo_process_caption),
+                style = MaterialTheme.typography.bodySmall,
+                color = CreamDim,
+            )
+            Spacer(Modifier.height(10.dp))
+            TextButton(
+                onClick = onChooseAnother,
+                modifier = Modifier.testTag("choose_another_button"),
+            ) {
+                Text(
+                    text = androidx.compose.ui.res.stringResource(R.string.choose_another),
+                    color = Lime,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhotoPreviewImage(photo: PreparedPhoto) {
+    var bitmap by remember(photo.localPath) { mutableStateOf<Bitmap?>(null) }
+    var failed by remember(photo.localPath) { mutableStateOf(false) }
+
+    LaunchedEffect(photo.localPath) {
+        val decoded = withContext(Dispatchers.Default) {
+            PhotoPreviewDecoder.decode(photo.localPath)
+        }
+        if (!isActive) {
+            decoded?.recycle()
+            return@LaunchedEffect
+        }
+        bitmap = decoded
+        failed = decoded == null
+    }
+
+    DisposableEffect(photo.localPath) {
+        onDispose {
+            bitmap?.recycle()
+            bitmap = null
+        }
+    }
+
+    val ratio = if (photo.heightPx > 0) {
+        photo.widthPx.toFloat() / photo.heightPx.toFloat()
+    } else {
+        1f
+    }
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxWidth().testTag("photo_preview"),
+    ) {
+        val maxHeight = 380.dp
+        val displayWidth = minOf(maxWidth, maxHeight * ratio)
+        val displayHeight = displayWidth / ratio
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val current = bitmap
+            if (current != null) {
+                val imageBitmap = remember(current) { current.asImageBitmap() }
+                Image(
+                    bitmap = imageBitmap,
+                    contentDescription = androidx.compose.ui.res.stringResource(
+                        R.string.photo_preview_content_description,
+                    ),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .width(displayWidth)
+                        .height(displayHeight)
+                        .clip(RoundedCornerShape(18.dp))
+                        .testTag("photo_preview_image"),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .width(displayWidth)
+                        .height(displayHeight)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(InkSoft),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (failed) {
+                        Text(
+                            text = androidx.compose.ui.res.stringResource(
+                                R.string.photo_preview_unavailable,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CreamDim,
+                        )
+                    } else {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = Lime,
+                            strokeWidth = 2.dp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ErrorPanel(
+    title: String,
+    message: String,
+    tag: String,
+    retryable: Boolean,
+) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = Coral.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, Coral.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth().testTag(tag),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .background(Coral.copy(alpha = 0.16f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                InfoGlyph(color = Coral, modifier = Modifier.size(17.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Cream,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CreamDim,
+                )
+                if (retryable) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = androidx.compose.ui.res.stringResource(R.string.photo_error_try_another),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Lime,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun selectionErrorMessage(error: com.ghostalex07.kirkify.domain.photo.PhotoSelectionError): String =
+    androidx.compose.ui.res.stringResource(
+        when (error) {
+            com.ghostalex07.kirkify.domain.photo.PhotoSelectionError.PickerUnavailable ->
+                R.string.photo_selection_picker_unavailable
+            com.ghostalex07.kirkify.domain.photo.PhotoSelectionError.CameraUnavailable ->
+                R.string.photo_selection_camera_unavailable
+            com.ghostalex07.kirkify.domain.photo.PhotoSelectionError.CaptureStorageUnavailable ->
+                R.string.photo_selection_storage_unavailable
+        },
+    )
+
+@Composable
+private fun preparationErrorMessage(error: PhotoPreparationError): String =
+    androidx.compose.ui.res.stringResource(
+        when (error) {
+            PhotoPreparationError.SourceUnavailable -> R.string.photo_error_source_unavailable
+            PhotoPreparationError.EmptyImage -> R.string.photo_error_empty
+            PhotoPreparationError.UnsupportedFormat -> R.string.photo_error_unsupported
+            PhotoPreparationError.InvalidImage -> R.string.photo_error_invalid
+            PhotoPreparationError.ImageDimensionsTooLarge -> R.string.photo_error_dimensions
+            PhotoPreparationError.HeicConversionFailed -> R.string.photo_error_heic
+            PhotoPreparationError.CannotFitSizeLimit -> R.string.photo_error_size_limit
+            PhotoPreparationError.StorageError -> R.string.photo_error_storage
+        },
+    )
+
+private fun formatBytes(bytes: Long): String {
+    val mib = 1024.0 * 1024.0
+    return if (bytes >= mib.toLong()) {
+        String.format(Locale.US, "%.1f MB", bytes / mib)
+    } else {
+        String.format(Locale.US, "%.0f KB", maxOf(1.0, bytes / 1024.0))
+    }
+}
+
+@Composable
 private fun PhotoCallToAction(
+    state: CastingUiState,
     onChoosePhoto: () -> Unit,
     onGallery: () -> Unit,
     onCamera: () -> Unit,
 ) {
+    val busy = state.pickerState is PhotoPickerState.Awaiting
+    val hasPreview = state.processingState is ProcessingState.Preview
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = Cream,
@@ -584,9 +995,12 @@ private fun PhotoCallToAction(
             Spacer(Modifier.height(18.dp))
             Button(
                 onClick = onChoosePhoto,
+                enabled = !busy,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Ink,
                     contentColor = Cream,
+                    disabledContainerColor = Ink.copy(alpha = 0.35f),
+                    disabledContentColor = Cream.copy(alpha = 0.6f),
                 ),
                 shape = RoundedCornerShape(18.dp),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 0.dp),
@@ -596,7 +1010,9 @@ private fun PhotoCallToAction(
                     .testTag("choose_photo_button"),
             ) {
                 Text(
-                    text = androidx.compose.ui.res.stringResource(R.string.choose_photo),
+                    text = androidx.compose.ui.res.stringResource(
+                        if (hasPreview) R.string.choose_another else R.string.choose_photo,
+                    ),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Spacer(Modifier.weight(1f))
@@ -606,19 +1022,23 @@ private fun PhotoCallToAction(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SourceCard(
                     label = androidx.compose.ui.res.stringResource(R.string.gallery),
+                    hint = androidx.compose.ui.res.stringResource(R.string.gallery_picker_hint),
                     contentDescription = androidx.compose.ui.res.stringResource(
                         R.string.content_description_gallery,
                     ),
                     onClick = onGallery,
+                    enabled = !busy,
                     icon = { PhotoGlyph(color = Ink) },
                     modifier = Modifier.weight(1f).testTag("gallery_action"),
                 )
                 SourceCard(
                     label = androidx.compose.ui.res.stringResource(R.string.camera),
+                    hint = androidx.compose.ui.res.stringResource(R.string.camera_intent_hint),
                     contentDescription = androidx.compose.ui.res.stringResource(
                         R.string.content_description_camera,
                     ),
                     onClick = onCamera,
+                    enabled = !busy,
                     icon = { CameraGlyph(color = Ink) },
                     modifier = Modifier.weight(1f).testTag("camera_action"),
                 )
@@ -636,15 +1056,18 @@ private fun PhotoCallToAction(
 @Composable
 private fun SourceCard(
     label: String,
+    hint: String,
     contentDescription: String,
     onClick: () -> Unit,
+    enabled: Boolean,
     icon: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
         onClick = onClick,
+        enabled = enabled,
         shape = RoundedCornerShape(16.dp),
-        color = Ink.copy(alpha = 0.055f),
+        color = Ink.copy(alpha = if (enabled) 0.055f else 0.03f),
         contentColor = Ink,
         border = BorderStroke(1.dp, Ink.copy(alpha = 0.16f)),
         modifier = modifier
@@ -666,12 +1089,12 @@ private fun SourceCard(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = androidx.compose.ui.res.stringResource(R.string.soon),
+                    text = hint,
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = 8.sp,
-                        letterSpacing = 1.2.sp,
+                        letterSpacing = 1.0.sp,
                     ),
-                    color = Coral,
+                    color = Ink.copy(alpha = 0.5f),
                     maxLines = 1,
                 )
             }

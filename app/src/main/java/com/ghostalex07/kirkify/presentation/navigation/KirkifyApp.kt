@@ -26,6 +26,8 @@ fun KirkifyApp(container: AppContainer) {
     ) {
         composable(KirkifyRoutes.Home) {
             CastingRoute(
+                photoPreparer = container.photoPreparer,
+                cameraCaptureStore = container.cameraCaptureStore,
                 onOpenAbout = {
                     if (navController.currentDestination?.route != KirkifyRoutes.About) {
                         navController.navigate(KirkifyRoutes.About)

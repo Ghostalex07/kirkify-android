@@ -11,6 +11,7 @@ class KirkifyApplication : Application() {
 
     val container: AppContainer by lazy {
         DefaultAppContainer(
+            appContext = applicationContext,
             serverConfig = ServerConfig.fromBuildConfig(
                 rawEnvironment = BuildConfig.SERVER_ENVIRONMENT,
                 rawBaseUrl = BuildConfig.SERVER_BASE_URL,

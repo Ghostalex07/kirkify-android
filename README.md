@@ -5,13 +5,15 @@ and Material 3. It presents 13 original effects in a warm dark studio interface
 and is architected for integration with an independent Kirkify backend: remote
 processing is planned, and the project is being delivered in phases.
 
-**Status: Phase 2 — backend communication layer (0.1.0).** Phase 1 delivered
-the effect catalog, selection, navigation, About/Privacy screen, theming and
-build pipeline. Phase 2 adds a production HTTP layer (OkHttp, typed DTOs,
-mappers, repositories, error model, timeouts and cancellation tests) ready for
-an independent backend. The UI still cannot pick or upload a photo — that is
-Phase 3/4 work — so this build does not fake a result, and the About screen
-states when no server is configured.
+**Status: Phase 3 — local photo flow (0.1.0).** Phase 1 delivered the effect
+catalog, selection, navigation, About/Privacy screen, theming and build
+pipeline. Phase 2 added the HTTP layer ready for an independent backend. Phase 3
+adds the complete local photo flow: system photo picker, system camera capture,
+orientation-corrected decoding, HEIC/HEIF conversion where the platform supports
+it, bounded downscaling, strict 10 MiB JPEG preparation, a real preview and
+"choose another photo". **Nothing is uploaded in this phase** — there is no
+`POST /api/upload` call, no progress, no result. The upload/process control is
+visibly a Phase 4 placeholder and does nothing.
 
 ## What works today
 
@@ -21,25 +23,37 @@ states when no server is configured.
   accessible radio semantics.
 - Home/Casting and About/Privacy with Navigation Compose, back handling and the
   honest "not configured" backend status.
+- **Gallery** via the Android system photo picker (`PickVisualMedia`) — no
+  storage permission, no file-path assumptions; user cancellation keeps the
+  current photo.
+- **Camera** via the system camera app (`ActivityResultContracts.TakePicture`)
+  writing into app-private cache through a temporary FileProvider URI — no
+  CAMERA or storage permission, no auto-save to the gallery, temp files deleted
+  after preparation/cancel/error.
+- **PhotoPreparer** (central, Compose-independent): sniffed format detection,
+  EXIF orientation physically applied, metadata/GPS stripped, no upscaling,
+  2560 px max side preserving aspect ratio, HEIC/HEIF → JPEG on API 28+ where
+  the platform decoder supports it, transparent images flattened on white, JPEG
+  quality/resize ladder enforced against the actual final file size ≤ 10 MiB,
+  typed errors for every failure.
+- **Real preview**: decoded on a background dispatcher at a bounded size, correct
+  aspect ratio on phone/tablet widths, with "Choose another photo". Preparation
+  never blocks the UI.
+- Typical photo flow states: initial, picker/camera awaiting, cancelled,
+  selection error, preparing, preview, preparation error. An older preparation
+  can never overwrite a newer selection.
 - Custom Material 3 theme, Bricolage Grotesque typography, adaptive + monochrome
   launcher icon, Android 12+ splash, edge-to-edge layout.
-- Truthful deferred photo actions: tapping Gallery, Camera or “Choose a photo”
-  explains that photo selection arrives in a later phase. Nothing is uploaded.
-- Phase 2 HTTP layer against the verified web contract: multipart
-  `POST /api/upload` (`image`, optional `effect`), `GET /healthz`, typed
-  kotlinx.serialization DTOs, domain mappers, mapped errors, configured
-  timeouts, cancellation and debug-only safe logging. See
-  [docs/architecture.md](docs/architecture.md) and
-  [docs/backend-contract.md](docs/backend-contract.md).
-- 84 JVM tests (including MockWebServer HTTP tests, mapper tests, manifest and
-  network-security tests, Robolectric Compose UI tests and navigation), lint
-  clean, debug and unsigned release builds passing locally.
+- 134 JVM tests including photo pipeline, EXIF, HEIC fixture, compression limit,
+  cancellation, temp cleanup, MockWebServer HTTP tests, ViewModel concurrency,
+  Robolectric Compose UI tests and navigation; 5 device tests run on an API 36
+  emulator; lint clean; debug and unsigned release builds pass locally.
 
 ## Not in this phase
 
-Photo picker, camera, URI handling, HEIC conversion/downscaling, upload UI and
-progress, cancellation UI, results, save/share, caching, accounts and
-analytics. See `docs/PHASE2-REPORT.md` for the Phase 2 boundary.
+Real upload (`POST /api/upload`), upload progress, HTTP cancellation, result
+download, before/after compare, save/share, history, caching of results,
+accounts and analytics. See `docs/PHASE3-REPORT.md` for the boundary.
 
 ## Requirements
 
@@ -59,13 +73,14 @@ Full instructions, backend configuration and signing notes live in
 
 ## Documentation
 
-- [docs/architecture.md](docs/architecture.md) — structure, HTTP layer, state model, seams
+- [docs/architecture.md](docs/architecture.md) — structure, HTTP layer, photo pipeline, state model, seams
 - [docs/backend-contract.md](docs/backend-contract.md) — verified backend contract vs proposals
-- [docs/building.md](docs/building.md) — build, test, install, CI, signing
-- [docs/PHASE2-REPORT.md](docs/PHASE2-REPORT.md) — Phase 2 work and verification
-- [docs/PHASE1-REPORT.md](docs/PHASE1-REPORT.md) — Phase 1 foundation report (unchanged)
+- [docs/building.md](docs/building.md) — build, test, emulator checks, CI, signing
+- [docs/PHASE3-REPORT.md](docs/PHASE3-REPORT.md) — Phase 3 work and verification
+- [docs/PHASE2-REPORT.md](docs/PHASE2-REPORT.md) — Phase 2 HTTP layer (historical)
+- [docs/PHASE1-REPORT.md](docs/PHASE1-REPORT.md) — Phase 1 foundation (historical)
 - [docs/decisions/](docs/decisions/) — ADRs for the main choices
-- [docs/PHASE0-REPORT.md](docs/PHASE0-REPORT.md) — original audit (unchanged)
+- [docs/PHASE0-REPORT.md](docs/PHASE0-REPORT.md) — original audit (historical)
 
 ## Backend
 
@@ -76,6 +91,10 @@ an empty base URL, which the typed `ServerConfig` reports as unconfigured until
 an independent backend is supplied at build time with
 `-PkirkifyServerUrl=https://...`. The app cannot send photos while unconfigured.
 
+The Phase 2 HTTP layer and `docs/backend-contract.md` remain in place as seams;
+Phase 3 does not call them. The backend accepts JPEG/PNG/WebP (not HEIC), which
+is why the local preparer always outputs a stripped, sized JPEG ≤ 10 MiB.
+
 ## Credits and asset rights
 
 - Typeface: [Bricolage Grotesque](https://github.com/google/fonts/tree/main/ofl/bricolagegrotesque)
@@ -83,10 +102,13 @@ an independent backend is supplied at build time with
   `app/src/main/assets/licenses/OFL-BricolageGrotesque.txt`.
 - Framework: Kotlin, Jetpack Compose, AndroidX and Material 3 (Apache 2.0).
 - HTTP/JSON: OkHttp and Okio (Apache 2.0), kotlinx.serialization (Apache 2.0);
-  MockWebServer is test-only (Apache 2.0). See [NOTICE.md](NOTICE.md).
+  MockWebServer is test-only (Apache 2.0). AndroidX ExifInterface (Apache 2.0).
+  See [NOTICE.md](NOTICE.md).
+- Test fixtures are generated for this project: synthetic images, a tiny
+  self-generated HEIC container, and synthetic EXIF data. No personal photos,
+  third-party portraits, source-face photos, model weights or audio are bundled.
 - Effect tile artwork is original typographic/geometric artwork created for this
-  project. No third-party portraits, source-face photos, model weights or audio
-  are bundled.
+  project.
 - The original Kirkify web project is MIT licensed, © 2025 Dylan Oonk. This repo
   reuses only the effect identifiers and product vocabulary, not its image assets.
 
