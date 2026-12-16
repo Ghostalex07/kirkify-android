@@ -159,10 +159,11 @@ No changes to HTTP seams, manifest permissions, Gradle dependencies, or pipeline
 
 ## L. Commits, push, CI and clean state
 
-- Source/test/doc commits created on `main` after local verification (see `git log`); pushed to `origin/main`; original web repo untouched/clean.
-- Local checks before push: JVM 220/0 failures, lint 0 errors, clean weight-free debug/release/androidTest builds verified, private beta APK built and validated offline on emulator as described.
-- **CI:** GitHub Actions Android workflow runs on push; final run status and weight-free build confirmation recorded in the Phase 5.3.1 verification note/final report (CI never receives private bundle; default build stays weight-free).
-- **Git hygiene:** no private models, photos, embeddings, bundle JSON/bin, debug/release keys or private APKs in Git; all private artifacts remain under `~/models/kirkify/` or ignored build dirs; emulator stopped; Android repo worktree clean at final commit (except any verification-note update committed separately).
+- `4c6b541` — `Prepare Charlie Kirk private beta flow and tests` (6 files: strings copy and beta/JVM/instrumented tests including new `CharlieKirkBetaInstrumentedTest`).
+- `e5e06d8` — `Document Phase 5.3.1 Charlie Kirk private beta preparation` (Phase 5.3.1 report + README status/doc index).
+- Pushed `main` `44f8003..e5e06d8` (`e5e06d836c0efaf89b3eb12a4ad984d32f233c06`) to `origin`; original web repo untouched/clean; no private models/photos/embeddings/bundles/keys/APKs committed.
+- **CI run `49787764478` — SUCCESS** (Android CI, `Test, lint and build` 2m56s, job `153387171747`, head `e5e06d8`): Gradle validation, unit tests, lint, assemble debug, assemble unsigned release and upload weight-free debug APK all passed. CI builds from clean without a private bundle and contains no private assets.
+- Local checks before push: JVM 220/0 failures, lint 0 errors, clean weight-free debug/release/androidTest builds verified, private beta APK built and validated offline on emulator as described. A later docs-only commit records these results and is verified by its own CI run; emulator stopped; Android repo worktree clean at final commit.
 
 ---
 
