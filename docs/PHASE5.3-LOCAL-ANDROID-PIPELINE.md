@@ -258,13 +258,18 @@ Those are NOT Phase 5.3 full-pipeline results. When the POCO is reconnected, run
 
 ## Q. Commits / push
 
-(Small descriptive commits on `main`; final commit IDs and CI run recorded after verification — see final report below. All private assets remain outside Git/ignored build dirs.)
+- `a63adcc` — `Add local face pipeline core and unit tests` (23 files: domain/local bundle/runtime/SCRFD/alignment/blending/processor/result store/exporter and JVM tests + numeric alignment golden fixture).
+- `cb6b583` — `Wire local pipeline into Android photo flow and tests` (Gradle private bundle staging, AppContainer, ProcessingState, ViewModel/CastingScreen/strings, ViewModel/UI tests, instrumented pipeline/UI tests).
+- `d1d5862` — `Document Phase 5.3 local Android pipeline` (Phase 5.3 report, README status/index, architecture/building docs).
+- Pushed `main` `acd5e6a..d1d5862` (`d1d5862c137035eb257ae2fccaa84a384afa00a2`); worktree clean except this verification-note docs update committed separately. All private assets remain outside Git/ignored build dirs; no private models/photos/embeddings/APKs committed.
 
 ---
 
 ## R. CI
 
-`Android CI` must pass after final push: Gradle validation, unit tests, lint, debug assembly, unsigned release assembly, weight-free debug APK upload. Local checks executed before commit: `./gradlew clean :app:testDebugUnitTest :app:lintDebug :app:compileDebugAndroidTestKotlin :app:assembleDebug :app:assembleRelease` — **BUILD SUCCESSFUL**; 218 JVM tests 0 failures; lint 0 errors (non-blocking warnings); default debug/release APKs contain no private assets; private-bundle emulator instrumented run 15 tests 0 failures/1 skipped.
+- **Android CI run `49762501242` — SUCCESS** (3m45s): Gradle validation, unit tests, lint, assemble debug, assemble unsigned release, upload weight-free debug APK. Weight-free CI passed with no private assets.
+- Local checks before push: `./gradlew clean :app:testDebugUnitTest :app:lintDebug :app:compileDebugAndroidTestKotlin :app:assembleDebug :app:assembleRelease` — **BUILD SUCCESSFUL**; 218 JVM tests / 0 failures; lint 0 errors (7 non-blocking warnings); default debug/release APKs contain no `private-bundle`/`private-models` entries (debug 78,709,561 B / release 30,343,025 B after clean).
+- Private-bundle emulator instrumented run (outside CI, private local bundle): 15 tests / 0 failures / 1 skipped; airplane mode `Active default network: none`; logs copied privately to `~/models/kirkify/experiments/phase5.3/logs/emulator_connected_tests.xml` and `logcat-*LocalPipelineInstrumentedTest*.txt`.
 
 ---
 
