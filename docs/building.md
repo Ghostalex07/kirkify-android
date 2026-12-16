@@ -96,6 +96,42 @@ fabricated; the acquisition step in Phase 5.1.1 was manual/private.
   1DS telemetry/network permissions/provider. Do not bump without rechecking
   merged manifest and telemetry.
 
+## Private offline bundle (Phase 5.3, local only)
+
+For local pipeline/device validation, point Gradle at an external private bundle
+directory (mode 700, outside Git) containing `bundle-manifest.json` plus the
+declared files. The manifest lists each file's relative `path`, `kind`
+(`ghost_model`, `detector_model`, optional paired `effect_manifest` +
+`effect_embeddings`, optional `test_image`/`notice`), `key`, `required`,
+`sizeBytes`, `sha256` (and `fileName` for models). Gradle validates schema,
+version, paths, declared/undeclared files, sizes and SHA-256 before staging,
+then copies only into ignored `build/generated/privateBundleAssets/private-bundle`
+and injects `PRIVATE_BUNDLE_BUNDLED`, `PRIVATE_BUNDLE_VERSION`,
+`PRIVATE_BUNDLE_MANIFEST_SHA256`:
+
+```bash
+./gradlew :app:assembleDebug \
+  -PkirkifyPrivateBundleDir=/absolute/private/bundle
+# or KIRKIFY_PRIVATE_BUNDLE_DIR=/absolute/private/bundle ./gradlew :app:assembleDebug
+```
+
+- Private bundle assets, models, photos, embeddings and private APKs are never
+  committed, uploaded to CI/Releases or published. Default/CI builds without the
+  property (or env) run stale-private-staging cleanup and remain weight-free.
+- The legacy `kirkifyGhostModelPath`/`KIRKIFY_GHOST_MODEL_PATH` Phase 5.1.1
+  mechanism remains supported for its isolated synthetic PoC tests.
+- Runtime validation: `PrivateBundleModelRepository` checks the manifest hash
+  from BuildConfig, streams assets into app-private `filesDir/models` with
+  size/SHA-256 checks, fsync + atomic rename, free-space margin, verified reuse
+  and same-size corruption repair; `PrivateEffectRepository` validates the
+  13-official-effect manifest/embeddings and separate test-only fixture.
+- Instrumented private-bundle tests (excluded/skipped in weight-free CI):
+  `./gradlew :app:connectedDebugAndroidTest -PkirkifyPrivateBundleDir=/absolute/private/bundle`
+  with the device/emulator in airplane mode. Current private bundle test assets
+  are authorized public-domain NASA/derived images and a clearly labeled
+  `test_only_fixture` embedding from Phase 5.2.4 `jemison_a` (not final effect
+  embeddings); official 13 effects remain disabled pending R3/R8 owner decisions.
+
 ## Test and lint
 
 ```bash
@@ -106,7 +142,12 @@ fabricated; the acquisition step in Phase 5.1.1 was manual/private.
 The JVM suite needs no emulator, device or backend server. It covers:
 
 - domain catalog/state tests and ViewModel tests (gallery/camera launch,
-  cancellation, typed errors, older-preparation race, camera target deletion);
+  cancellation, typed errors, older-preparation race, camera target deletion;
+  local effect availability, progress/cancel/result/save, fixture auto-select);
+- Phase 5.3 local pipeline tests: SCRFD preprocess/decode/NMS, golden alignment
+  geometry, mask/ROI/LAB blending invariants, processor happy/multi-face/
+  reject/cancel/OOM, private manifest/extraction/corruption/space, effect
+  manifest/availability/validation, atomic ResultStore and UI states;
 - `ServerConfig` validation (HTTPS, loopback-only cleartext, credentials/query/
   fragment rejection, environments, normalization);
 - DTO/mapper tests for verified success, error and health JSON, malformed

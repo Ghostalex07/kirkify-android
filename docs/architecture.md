@@ -100,11 +100,14 @@ is original procedural `FaceMark` drawing (`ADR-0002`).
    any older job, increments a generation counter, discards the previous
    prepared file, sets `PreparingImage`, and runs `PhotoPreparer.prepare(uri)` in
    `viewModelScope`. The UI remains scrollable and interactive.
-4. **Preview:** success stores `PreparedPhoto` in `ProcessingState.Preview`;
-   `PreviewCard` decodes it off-main with `PhotoPreviewDecoder` at ≤ 1280 px,
-   displays it with preserved aspect ratio, metadata
-   (`width × height · size · JPEG`) and a non-interactive Phase 4 "Process with
-   <effect>" placeholder. "Choose another" reopens the picker.
+4. **Preview/local processing (Phase 5.3):** success stores `PreparedPhoto` in
+   `ProcessingState.Preview`; `PreviewCard` decodes it off-main with
+   `PhotoPreviewDecoder` at ≤ 1280 px, displays it with preserved aspect ratio
+   and metadata (`width × height · size · JPEG`). Official effects without
+   verified private resources are disabled; an available effect (or the
+   separately labeled test-only fixture) enables local processing with real
+   stage progress/cancel, typed errors and a result card with preview/local
+   save. "Choose another" reopens the picker.
 5. **Errors/cancel:** typed `PhotoPreparationError` or
    `PhotoSelectionError` become human strings in Compose. Cancellation of the
    picker/camera is a neutral status, not an error. Coroutine cancellation is
@@ -169,6 +172,28 @@ runs on an injected IO dispatcher and is independent of Compose.
   (`GHOST_MODEL_BUNDLED=false` in CI). No YuNet/detection/alignment/blending/
   effects pipeline exists in Phase 5.1.
 
+## Local face pipeline (Phase 5.3, implemented)
+
+All processing is fully local/offline; no network dependency in the pipeline. Components:
+`core/inference/LocalInferenceRuntime` (single ORT 1.28 CPU environment; persistent
+GHOST + SCRFD sessions; `Mutex`; explicit close; no per-face reload),
+`core/inference/PrivateBundleRepository` (`ModelRepository`: manifest/SHA/size/free-space
+validation, atomic extraction to `filesDir/models`, verified reuse, corruption repair),
+`core/inference/ScrfdModel` + `ScrfdFaceDetectionEngine` (SCRFD 0.2.1 preprocessing/decode/NMS/sort/cap 10/5 landmarks),
+`core/face/InsightFaceAlignmentEngine` + `FaceGeometry` (exact 5 InsightFace 0.2.1 templates, similarity, 224 crop, 256 target, inverse),
+`core/face/LandmarkFaceBlendEngine` + `FaceMaskBuilder`/`RgbLab` (pure Kotlin landmark mask, erode, border fade, Gaussian feather,
+luminance-only LAB correction, ROI inverse warp and alpha composite; pixels outside mask unchanged),
+`core/inference/GhostFaceSwapEngine` (GHOST target/source tensors, output0 only),
+`data/processing/PrivateEffectRepository` (13 official `EffectSpec` entries pending/disabled unless
+`available_private`; isolated `test_only_fixture` never an official effect; validated 512-d embeddings manifest),
+`core/processing/DefaultLocalPhotoProcessor` (sequential deterministic multi-face, per-face reject/skip, progress/cancel/OOM/typed errors),
+`data/processing/AndroidLocalImageCodec`, `AndroidResultStore` (`filesDir/results/result-*.jpg` + JSON metadata, atomic),
+`AndroidResultExporter` (API 29+ MediaStore `Pictures/Kirkify` without permission; <29 app-specific Pictures).
+Private bundle: local Gradle property `kirkifyPrivateBundleDir`/env `KIRKIFY_PRIVATE_BUNDLE_DIR` validates an external private
+manifest (schema/version/file sizes/SHA-256) and stages only into ignored `build/generated/privateBundleAssets/private-bundle`;
+default/CI tasks delete stale private staging and BuildConfig `PRIVATE_BUNDLE_BUNDLED=false`. HTTP layer is retained unchanged
+for a later cleanup phase and is not invoked by the local pipeline.
+
 ## HTTP layer (Phase 2, retained as seam)
 
 ```
@@ -189,9 +214,10 @@ UploadRepository.upload(photo, effect)
 - `UploadError` vocabulary in `domain/model/UploadError.kt`; raw backend
   messages and exceptions never reach UI. Full mapping and contract are in
   `ADR-0008`/`ADR-0009` and `docs/backend-contract.md`.
-- **Phase 3 does not invoke these repositories.** The only upload-related UI is
-  a non-clickable Phase 4 placeholder. No `/api/upload` or `/healthz` call is
-  made by the photo flow.
+- **Neither Phase 3 nor Phase 5.3 invokes these repositories.** The local
+  pipeline is completely separate; no `/api/upload` or `/healthz` call is made
+  by the photo/local-processing flow. The legacy seam remains until the later
+  R7 cleanup phase.
 
 ## UI state model
 
@@ -201,13 +227,16 @@ UploadRepository.upload(photo, effect)
 |---|---|---|
 | `Idle` | yes | Initial / no photo prepared |
 | `PreparingImage(sourceName)` | yes | Local preparation in progress |
-| `Preview(PreparedPhoto)` | yes | Prepared JPEG ready for preview (Phase 4 upload seam) |
-| `Error(message, retryable, preparationError)` | yes (local) | Preparation failure; later upload errors reuse it |
-| `Uploading` | no | Phase 4 |
-| `Processing` | no | Phase 4 |
-| `Result` | no | Phase 4/5 |
-| `Offline` | no | Phase 4 |
-| `BackendUnavailable` | no | Phase 4 |
+| `Preview(PreparedPhoto)` | yes | Prepared JPEG ready for preview/local processing |
+| `LocalProcessing(stage)` | yes | Real local pipeline stage progress; cancellable between stages |
+| `Completed(ProcessedPhoto)` | yes | Local result ready for preview/save |
+| `LocalError(LocalProcessingError)` | yes | Typed local pipeline failure |
+| `Error(message, retryable, preparationError)` | yes (local) | Photo preparation failure |
+| `Uploading` | no (retained seam) | Phase 2/4 legacy HTTP seam, not invoked |
+| `Processing` | no (retained seam) | Phase 2/4 legacy HTTP seam, not invoked |
+| `Result` | no (retained seam) | Phase 2/4 legacy HTTP seam, not invoked |
+| `Offline` | no (retained seam) | Legacy HTTP seam, not invoked |
+| `BackendUnavailable` | no (retained seam) | Legacy HTTP seam, not invoked |
 
 `PhotoPickerState` (Phase 3 UI state): `Idle`, `Awaiting(source)`,
 `Cancelled(source)`, `Failed(source, PhotoSelectionError)`. `PhotoSelectionError`:
