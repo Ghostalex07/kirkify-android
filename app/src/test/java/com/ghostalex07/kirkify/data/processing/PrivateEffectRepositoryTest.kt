@@ -355,5 +355,11 @@ class PrivateEffectRepositoryTest {
                 (disabled as LocalProcessingResult.Failure).error,
             )
         }
+        val unknown = repo.embeddingsFor("not_an_effect")
+        assertTrue(unknown is LocalProcessingResult.Failure)
+        assertEquals(
+            LocalProcessingError.EffectUnavailable,
+            (unknown as LocalProcessingResult.Failure).error,
+        )
     }
 }

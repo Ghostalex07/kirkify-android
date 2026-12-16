@@ -481,4 +481,31 @@ class CastingScreenTest {
         compose.onNodeWithTag("effect_beast").performScrollTo().performClick()
         compose.onNodeWithText("Process with Beast").assertExists()
     }
+
+    @Test
+    fun phase55AllEffectsEnabledStateShowsAllSelectableAndSelectsLateEffect() {
+        val photo = preparedPhoto()
+        val options = EffectCatalog.all.map { effect ->
+            EffectOption(
+                effect = effect,
+                availability = EffectAvailability.AvailablePrivate,
+                isTestOnly = false,
+                embeddingCount = 3,
+                provenance = "Private Phase 5.5 resource",
+            )
+        }
+        setContent(
+            CastingUiState(
+                effectOptions = options,
+                selectedEffect = EffectCatalog.require("kirk"),
+                processingState = ProcessingState.Preview(photo),
+            ),
+        )
+        EffectCatalog.all.forEach { effect ->
+            compose.onNodeWithTag("effect_${effect.id}").performScrollTo().assertIsEnabled()
+        }
+        compose.onNodeWithTag("effect_listo").performScrollTo().performClick()
+        compose.onNodeWithText("Process with Listo").assertExists()
+        compose.onNodeWithText("TEST-ONLY FIXTURE · NOT AN OFFICIAL EFFECT").assertDoesNotExist()
+    }
 }

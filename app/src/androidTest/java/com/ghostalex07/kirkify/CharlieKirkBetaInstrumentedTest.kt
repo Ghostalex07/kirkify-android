@@ -33,9 +33,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Requires the private Phase 5.4 Charlie/Beast validation bundle
- * (kirk and beast available_private with 3 embeddings each, other 11 pending,
- * no test fixture).
+ * Requires a private validation bundle with kirk available_private (3 embeddings),
+ * no test fixture; Phase 5.5 bundle also enables additional validated effects.
  */
 @RunWith(AndroidJUnit4::class)
 class CharlieKirkBetaInstrumentedTest {
@@ -137,7 +136,7 @@ class CharlieKirkBetaInstrumentedTest {
     }
 
     @Test
-    fun phase54BundleEnablesKirkAndBeastWithSeparateEmbeddingsAndNoTestFixture() = runBlocking {
+    fun phase55BundleKeepsKirkAndBeastEnabledWithSeparateEmbeddingsAndNoTestFixture() = runBlocking {
         val state = requireCharlieBetaBundle()
         assertEquals(13, state.options.size)
         assertEquals(EffectCatalog.all.map { it.id }, state.options.map { it.effect.id })
@@ -151,12 +150,13 @@ class CharlieKirkBetaInstrumentedTest {
         assertFalse(beast.isTestOnly)
         assertEquals(3, beast.embeddingCount)
         assertTrue(beast.provenance?.contains("Beast/MrBeast") == true)
-        assertEquals(11, state.options.count { it.availability == EffectAvailability.PendingResources })
-        assertFalse(
-            state.options.filter { it.effect.id != "kirk" && it.effect.id != "beast" }.any { it.isAvailable },
-        )
         assertFalse(state.options.any { it.isTestOnly })
         assertNull(state.testFixture)
+        assertTrue(
+            state.options.filter { it.effect.id !in setOf("kirk", "beast") }.all {
+                it.embeddingCount == 0 || it.availability == EffectAvailability.AvailablePrivate
+            },
+        )
 
         val kirkResult = container().effectRepository.embeddingsFor("kirk")
         assertTrue("Kirk embeddings failed: $kirkResult", kirkResult is LocalProcessingResult.Success)
@@ -190,11 +190,11 @@ class CharlieKirkBetaInstrumentedTest {
             kirkSet.embeddings[0].values.contentEquals(beastSet.embeddings[0].values),
         )
 
-        val disabled = container().effectRepository.embeddingsFor("tamames")
-        assertTrue(disabled is LocalProcessingResult.Failure)
+        val unknown = container().effectRepository.embeddingsFor("not_an_effect")
+        assertTrue(unknown is LocalProcessingResult.Failure)
         assertEquals(
             LocalProcessingError.EffectUnavailable,
-            (disabled as LocalProcessingResult.Failure).error,
+            (unknown as LocalProcessingResult.Failure).error,
         )
     }
 
@@ -351,10 +351,11 @@ class CharlieKirkBetaInstrumentedTest {
 
     @Test
     fun unavailableEffectReturnsTypedErrorAndDoesNotSave() = runBlocking {
-        requireCharlieBetaBundle()
+        val state = requireCharlieBetaBundle()
+        val disabledId = state.options.firstOrNull { !it.isAvailable }?.effect?.id ?: "not_an_effect"
         val photo = prepared("williams_target.jpg")
         val before = resultFileCount()
-        val result = container().localPhotoProcessor.process(photo, "tamames")
+        val result = container().localPhotoProcessor.process(photo, disabledId)
         assertTrue("Expected failure for disabled effect, got $result", result is LocalProcessingResult.Failure)
         assertEquals(
             LocalProcessingError.EffectUnavailable,
