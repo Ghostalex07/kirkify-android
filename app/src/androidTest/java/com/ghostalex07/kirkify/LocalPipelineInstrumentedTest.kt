@@ -181,7 +181,7 @@ class LocalPipelineInstrumentedTest {
         assertTrue(state.options.all { it.availability == EffectAvailability.PendingResources })
         assertFalse(state.options.any { it.isAvailable })
         val fixture = state.testFixture
-        assertNotNull("Test-only fixture must be present in private test bundle", fixture)
+        assumeTrue("Test-only fixture must be present in private test bundle", fixture != null)
         fixture!!
         assertEquals("test_only_fixture", fixture.effect.id)
         assertEquals(EffectAvailability.AvailableTestOnly, fixture.availability)
@@ -245,6 +245,11 @@ class LocalPipelineInstrumentedTest {
         val path = "private-bundle/test/sts47_crew.jpg"
         assumeTrue("Missing private test asset $path", assetExists(path))
         val container = (context.applicationContext as KirkifyApplication).container
+        val stateResult = container.effectRepository.state()
+        assumeTrue(
+            "Test-only fixture must be present in private test bundle",
+            stateResult is LocalProcessingResult.Success && stateResult.value.testFixture != null,
+        )
         val cached = copyAssetToCache("sts47_crew.jpg")
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(cached.absolutePath, bounds)
@@ -276,6 +281,11 @@ class LocalPipelineInstrumentedTest {
         val path = "private-bundle/test/bigfoot_profile.jpg"
         assumeTrue("Missing private test asset $path", assetExists(path))
         val container = (context.applicationContext as KirkifyApplication).container
+        val stateResult = container.effectRepository.state()
+        assumeTrue(
+            "Test-only fixture must be present in private test bundle",
+            stateResult is LocalProcessingResult.Success && stateResult.value.testFixture != null,
+        )
         val cached = copyAssetToCache("bigfoot_profile.jpg")
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(cached.absolutePath, bounds)

@@ -41,10 +41,10 @@
     <string name="about_version_title">Version</string>
     <string name="about_version_value">%1$s (%2$d)</string>
     <string name="about_phase_title">What works today</string>
-    <string name="about_phase_body">You can browse the thirteen official castings, pick or capture a photo and preview it after local preparation. A selected effect can be processed locally only when a private bundle with verified models and authorized effect resources is installed. Official effects without verified resources stay disabled, and a clearly marked test-only fixture is never one of the thirteen official effects.</string>
+    <string name="about_phase_body">You can browse the thirteen official castings, pick or capture a photo and preview it after local preparation. A selected effect can be processed locally only when a private bundle with verified models and private effect resources is installed. Official effects without private resources stay disabled, and a clearly marked test-only fixture is never one of the thirteen official effects.</string>
 
     <string name="about_remote_title">How local processing works</string>
-    <string name="about_remote_body">When an authorized private bundle is installed, photos are processed entirely on this device with ONNX Runtime CPU and private models. Nothing is uploaded, downloaded at runtime or sent to an external service. The legacy remote backend seam remains in the source for now, unused by local processing, and will be removed in a dedicated cleanup phase. No model weights are committed to the public repository or CI.</string>
+    <string name="about_remote_body">When a private bundle with verified models is installed, photos are processed entirely on this device with ONNX Runtime CPU and private models. Nothing is uploaded, downloaded at runtime or sent to an external service. The legacy remote backend seam remains in the source for now, unused by local processing, and will be removed in a dedicated cleanup phase. No model weights are committed to the public repository or CI.</string>
 
     <string name="about_privacy_title">Privacy, for now</string>
     <string name="about_privacy_body">The current build still declares its Phase 2 INTERNET permission; picker and camera intents require no storage or CAMERA permission. There are no accounts, analytics, advertising or crash-reporting SDKs. Selected photos are decoded and prepared in app-private cache with EXIF metadata stripped, and local processing runs entirely on this device with no upload. Backups are disabled. Final no-network cleanup and retention text remain pending a later phase.</string>
@@ -95,9 +95,9 @@
     <string name="photo_error_storage">Couldn\'t save the prepared photo in private app storage.</string>
     <string name="photo_error_try_another">Choose another photo to try again.</string>
 
-    <string name="effect_section_hint">Official effects stay disabled until authorized private resources are installed. A test-only fixture may appear separately when bundled for validation.</string>
+    <string name="effect_section_hint">Only effects with verified private resources are selectable. Unavailable official effects stay disabled; a test-only fixture may appear separately in validation builds.</string>
     <string name="local_pending_badge">PENDING RESOURCES</string>
-    <string name="local_official_disabled">Official effects remain disabled until authorized private resources exist.</string>
+    <string name="local_official_disabled">Official effects remain disabled until verified private resources exist.</string>
     <string name="local_process_with">Process with %1$s</string>
     <string name="local_process_caption">Runs fully on this device with ONNX Runtime. No upload or runtime download.</string>
     <string name="local_process_disabled_title">No verified effect resources</string>

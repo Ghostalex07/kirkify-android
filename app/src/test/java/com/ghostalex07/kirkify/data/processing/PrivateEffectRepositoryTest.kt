@@ -79,9 +79,10 @@ class PrivateEffectRepositoryTest {
 
     private fun embeddingBytes(vararg vectors: FloatArray): ByteArray {
         val buffer = ByteBuffer.allocate(vectors.size * 512 * 4).order(ByteOrder.LITTLE_ENDIAN)
+        val floatView = buffer.asFloatBuffer()
         vectors.forEach { v ->
             require(v.size == 512)
-            buffer.asFloatBuffer().put(v)
+            floatView.put(v)
         }
         return buffer.array()
     }
@@ -245,5 +246,42 @@ class PrivateEffectRepositoryTest {
         assertEquals(13, state.options.size)
         assertNull(state.testFixture)
         assertNotNull(state.message)
+    }
+
+    @Test
+    fun `available private official effect with three embeddings loads all three`() = runBlocking {
+        val vectors = arrayOf(
+            FloatArray(512) { 0.1f },
+            FloatArray(512) { 0.2f },
+            FloatArray(512) { 0.3f },
+        )
+        val base = officialEntries()
+        val clean = JSONArray()
+        for (i in 0 until base.length()) {
+            val obj = base.getJSONObject(i)
+            if (obj.getString("effectId") == "kirk") continue
+            clean.put(obj)
+        }
+        clean.put(JSONObject().apply {
+            put("effectId", "kirk")
+            put("displayName", "Kirk")
+            put("availability", "available_private")
+            put("isTestOnly", false)
+            put("embeddingStartIndex", 0)
+            put("embeddingCount", 3)
+            put("provenance", "Private test resource only")
+        })
+        val repo = repo(bundle(manifest(clean), embeddingBytes(*vectors)))
+        val state = (repo.state() as LocalProcessingResult.Success).value
+        val kirk = state.find("kirk")!!
+        assertTrue(kirk.isAvailable)
+        assertEquals(3, kirk.embeddingCount)
+        assertNull(state.testFixture)
+        val set = (repo.embeddingsFor("kirk") as LocalProcessingResult.Success).value
+        assertEquals(3, set.embeddings.size)
+        assertEquals(0.1f, set.embeddings[0].values[0], 0f)
+        assertEquals(0.2f, set.embeddings[1].values[0], 0f)
+        assertEquals(0.3f, set.embeddings[2].values[0], 0f)
+        assertFalse(EffectCatalog.all.filter { it.id != "kirk" }.any { state.find(it.id)?.isAvailable == true })
     }
 }

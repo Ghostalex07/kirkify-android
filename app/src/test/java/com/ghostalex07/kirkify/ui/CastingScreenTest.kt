@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -411,5 +412,38 @@ class CastingScreenTest {
             compose.onNodeWithTag("preparation_error").performScrollTo().assertExists()
             compose.onNodeWithText(expected, substring = true).assertExists()
         }
+    }
+
+    @Test
+    fun charlieKirkBetaStateEnablesOnlyKirkAndHidesTestFixture() {
+        val photo = preparedPhoto()
+        val options = EffectCatalog.all.map { effect ->
+            if (effect.id == "kirk") {
+                EffectOption(
+                    effect = effect,
+                    availability = EffectAvailability.AvailablePrivate,
+                    isTestOnly = false,
+                    embeddingCount = 3,
+                    provenance = "Private Charlie Kirk beta resource",
+                )
+            } else {
+                EffectOption(effect = effect, availability = EffectAvailability.PendingResources)
+            }
+        }
+        setContent(
+            CastingUiState(
+                effectOptions = options,
+                selectedEffect = EffectCatalog.require("kirk"),
+                processingState = ProcessingState.Preview(photo),
+            ),
+        )
+        compose.onNodeWithTag("effect_kirk").performScrollTo().assertIsEnabled()
+        EffectCatalog.all.filter { it.id != "kirk" }.forEach { effect ->
+            compose.onNodeWithTag("effect_${effect.id}").performScrollTo().assertIsNotEnabled()
+        }
+        compose.onNodeWithText("TEST-ONLY FIXTURE · NOT AN OFFICIAL EFFECT")
+            .assertDoesNotExist()
+        compose.onNodeWithTag("process_button").performScrollTo().assertExists()
+        compose.onNodeWithText("Process with Kirk").assertExists()
     }
 }
