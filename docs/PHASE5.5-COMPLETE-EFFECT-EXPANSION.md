@@ -258,7 +258,13 @@ The user reports manually confirming that the Phase 5.3.3 app and GHOST model wo
 
 ---
 
-## L. Recommended next step and Git/CI record (to be completed after commit/push)
+## L. Commits, push, CI and recommended next step
 
-- **Recommended next step (Phase 5.6 not started):** treat the private beta functionality as complete for local/personal prototype use; next work should be owner review/physical-device validation of the all-13 beta on a connected device (oxygen measurement/packet/etc. only if separately authorized) and resolution of provenance/licensing and release-signing/privacy/publication decisions, plus optional broader visual QA across more target photos/poses/groups and selected source-quality replacements for rubius/listo/yamal/vinicius if higher-quality local sources become available. Do not start Phase 5.6 without explicit instruction.
-- Private resources remain outside Git; original web repo untouched; commits/push/CI to be recorded after final automated checks and verification note.
+- **Commits on `main`:**
+  - `cc7975a` — `Enable all 13 effects with Phase 5.5 bundle tests` (5 files: Phase 5.5 footer copy, new `Phase55AllEffectsInstrumentedTest`, Charlie/Beast bundle-test update, JVM repository/Compose all-13 tests).
+  - `2676b1d` — `Document Phase 5.5 complete effect expansion` (3 files: new Phase 5.5 report, README status/docs index, architecture note).
+  - Final verification commit records these results and CI run.
+- Pushed `main` `70d8c85..2676b1d` (`2676b1d591a70d5bc4de91558ef76d04488c0d0d`) to `origin`.
+- **CI run `49826695297` — SUCCESS** (Android CI `Test, lint and build`, head `2676b1d`): Gradle validation, unit tests, lint, assemble debug, assemble unsigned release and upload weight-free debug APK all passed; CI remained weight-free/offline with no private bundle/models.
+- Local checks before push: 171 JVM tests / 0 failures; lint 0 errors/7 warnings; clean weight-free debug/release/androidTest builds verified with no private entries; 26 instrumented tests OK on KVM-accelerated API 36 x86_64 emulator in airplane mode (all 13 effects full-model processed/exposed visually inspected; Charlie/Beast regression passed); final private beta APK clean-built and installed/launched offline; all previous APKs/bundles preserved untouched; no private resources tracked; original web repo clean at `b0eba76`; emulator stopped; Android worktree clean at final commit; **no Phase 5.6 started**.
+- **Recommended next step (Phase 5.6 not started):** private beta functionality is complete for local/personal prototype use. Next owner-authorized work should be: owner review/physical-device validation of the all-13 beta on a connected device if separately authorized; resolution of provenance/licensing, release-signing and any public-distribution privacy decisions; optional broader visual QA across more target photos/poses/groups; and optional replacement of lower-quality local sources (`rubius`, `listo`, `yamal`) if better local portraits become available. Do not start Phase 5.6 or publish private assets without explicit instruction.
