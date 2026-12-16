@@ -179,6 +179,11 @@ The user reports having manually tested the **Phase 5.3.3 beta on the physical P
 
 ---
 
-## L. Source/private-resource hygiene and commits (to be completed)
+## L. Source/private-resource hygiene, commits, push and CI
 
-- No models, source portraits, embeddings, private bundles, QA images or APKs are tracked in Git; all private artifacts remain outside Git under `~/models/kirkify/` (phase5.4 bundles/experiments). Original web repo untouched/clean at `b0eba76`. Clean worktree after commits; source/test/docs commits pushed to `origin/main` with CI verification recorded in final report/verification note. **No Phase 5.5 started.**
+- **Private resources outside Git:** no models, source portraits, embeddings, private bundles, QA images or APKs are tracked (`git ls-files` scan clean); all private artifacts remain under `~/models/kirkify/` (`phase5.4-charlie-beast-*` bundles, `experiments/phase5.4/{apk,embeddings,logs,qa,script}`). Original web repo `/home/vaca/proyectos/kirkify.me-main` untouched/clean at `b0eba76`.
+- **Commits on `main`:**
+  - `81f8e5e` — `Enable Beast effect alongside Charlie Kirk with Phase 5.4 bundle tests` (5 files changed: footer copy + JVM repository/processor/Compose tests + instrumented Phase 5.4/Beast tests).
+  - `bfb90c5` — `Document Phase 5.4 effect expansion and Beast validation` (3 files: new Phase 5.4 report, README status/docs index, architecture note).
+- Pushed `main` `536fa7a..bfb90c5` (`bfb90c5bf0a58b73cd4c8532aa398435d019647e`) to `origin`; final verification commit records these results and CI run.
+- **CI run `49819706390` — SUCCESS** (Android CI `Test, lint and build`, 5m08s, head `bfb90c5`): Gradle validation, unit tests, lint, assemble debug, assemble unsigned release and upload weight-free debug APK all passed; CI had no private bundle/models and remained weight-free/offline. Final verification commit CI status recorded in final report; emulator stopped; Android worktree clean; **no Phase 5.5 started**.
