@@ -675,4 +675,49 @@ class CastingViewModelTest {
         assertTrue(failed is ResultSaveState.Failed)
         assertEquals(LocalProcessingError.StorageFailure("disk"), (failed as ResultSaveState.Failed).error)
     }
+
+    @Test
+    fun `changing effect after completion discards stale result and returns to preview`() =
+        runTest(mainDispatcher.scheduler) {
+            val store = FakeResultStore()
+            val vm = createVm(FakePreparer(), FakeCameraStore(), store = store)
+            advanceUntilIdle()
+            vm.onGalleryResult("content://gallery/1")
+            advanceUntilIdle()
+            vm.onStartProcessing()
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.processingState is ProcessingState.Completed)
+
+            val beast = EffectCatalog.require("beast")
+            vm.onEffectSelected(beast)
+
+            assertEquals(beast, vm.uiState.value.selectedEffect)
+            assertTrue(vm.uiState.value.processingState is ProcessingState.Preview)
+            assertTrue(store.deleted.any { it.value == "res-1" })
+            assertSame(ResultSaveState.Idle, vm.uiState.value.resultSaveState)
+        }
+
+    @Test
+    fun `changing effect after local error returns to preview with the new casting`() =
+        runTest(mainDispatcher.scheduler) {
+            val processor = FakeLocalPhotoProcessor(
+                behaviour = { _, _, _ ->
+                    LocalProcessingResult.Failure(LocalProcessingError.NoFacesDetected)
+                },
+            )
+            val vm = createVm(FakePreparer(), FakeCameraStore(), processor = processor)
+            advanceUntilIdle()
+            vm.onGalleryResult("content://gallery/1")
+            advanceUntilIdle()
+            vm.onStartProcessing()
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.processingState is ProcessingState.LocalError)
+
+            val rosalia = EffectCatalog.require("rosalia")
+            vm.onEffectSelected(rosalia)
+
+            assertEquals(rosalia, vm.uiState.value.selectedEffect)
+            assertTrue(vm.uiState.value.processingState is ProcessingState.Preview)
+            assertSame(ResultSaveState.Idle, vm.uiState.value.resultSaveState)
+        }
 }

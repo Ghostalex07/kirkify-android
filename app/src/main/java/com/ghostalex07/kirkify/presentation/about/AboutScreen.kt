@@ -8,16 +8,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,7 +48,10 @@ import com.ghostalex07.kirkify.core.designsystem.InkRaised
 import com.ghostalex07.kirkify.core.designsystem.Lime
 import com.ghostalex07.kirkify.core.designsystem.Line
 import com.ghostalex07.kirkify.core.designsystem.Sand
+import com.ghostalex07.kirkify.core.designsystem.KirkifyLayout
+import com.ghostalex07.kirkify.core.designsystem.KirkifySpacing
 import com.ghostalex07.kirkify.core.designsystem.StudioBackground
+import com.ghostalex07.kirkify.core.designsystem.cappedDisplayStyle
 
 @Composable
 fun AboutRoute(
@@ -61,16 +62,19 @@ fun AboutRoute(
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
         StudioBackground {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .verticalScroll(rememberScrollState())
-                    .windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
-                    )
-                    .padding(horizontal = 20.dp),
+                    .verticalScroll(rememberScrollState()),
+                contentAlignment = Alignment.TopCenter,
             ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = KirkifyLayout.maxReadingWidth)
+                        .padding(horizontal = KirkifySpacing.lg),
+                ) {
                 Spacer(Modifier.height(14.dp))
                 AboutTopBar(onBack = onBack)
                 Spacer(Modifier.height(34.dp))
@@ -104,6 +108,7 @@ fun AboutRoute(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(36.dp))
+                }
             }
         }
     }
@@ -163,7 +168,10 @@ private fun AboutHero() {
         Spacer(Modifier.height(14.dp))
         Text(
             text = androidx.compose.ui.res.stringResource(R.string.about_headline),
-            style = MaterialTheme.typography.displayMedium,
+            style = cappedDisplayStyle(
+                base = MaterialTheme.typography.displayMedium,
+                maxRenderedSp = 46f,
+            ),
             color = Cream,
             modifier = Modifier.semantics { heading() }.testTag("about_headline"),
         )

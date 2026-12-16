@@ -3,6 +3,7 @@ package com.ghostalex07.kirkify.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,6 +23,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -40,11 +43,13 @@ import com.ghostalex07.kirkify.domain.photo.PhotoPreparationError
 import com.ghostalex07.kirkify.domain.photo.PhotoSelectionError
 import com.ghostalex07.kirkify.domain.photo.PreparedPhoto
 import com.ghostalex07.kirkify.presentation.casting.CastingScreen
+import com.ghostalex07.kirkify.presentation.casting.LocalPhotoPreviewDecodeDispatcher
 import com.ghostalex07.kirkify.presentation.casting.CastingUiState
 import com.ghostalex07.kirkify.presentation.casting.PhotoPickerState
 import com.ghostalex07.kirkify.presentation.casting.PhotoSource
 import com.ghostalex07.kirkify.presentation.casting.ResultSaveState
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import java.io.FileOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -68,6 +73,7 @@ class CastingScreenTest {
     private var startCalls = 0
     private var cancelCalls = 0
     private var saveCalls = 0
+    private var shareCalls = 0
     private lateinit var previewFile: File
 
     @Before
@@ -104,23 +110,47 @@ class CastingScreenTest {
         processingState = processing,
     )
 
-    private fun setContent(initial: CastingUiState = availableState()) {
+    private fun setContent(
+        initial: CastingUiState = availableState(),
+        fontScale: Float = 1f,
+    ) {
         compose.setContent {
             var current by remember { mutableStateOf(initial) }
-            KirkifyTheme {
-                CastingScreen(
-                    state = current,
-                    onEffectSelected = { current = current.copy(selectedEffect = it) },
-                    onChoosePhoto = { chooseCalls++ },
-                    onGallery = { galleryCalls++ },
-                    onCamera = { cameraCalls++ },
-                    onOpenAbout = { aboutCalls++ },
-                    onStartProcessing = { startCalls++ },
-                    onCancelProcessing = { cancelCalls++ },
-                    onSaveResult = { saveCalls++ },
-                )
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale),
+                LocalPhotoPreviewDecodeDispatcher provides Dispatchers.Unconfined,
+            ) {
+                KirkifyTheme {
+                    CastingScreen(
+                        state = current,
+                        onEffectSelected = { current = current.copy(selectedEffect = it) },
+                        onChoosePhoto = { chooseCalls++ },
+                        onGallery = { galleryCalls++ },
+                        onCamera = { cameraCalls++ },
+                        onOpenAbout = { aboutCalls++ },
+                        onStartProcessing = { startCalls++ },
+                        onCancelProcessing = { cancelCalls++ },
+                        onSaveResult = { saveCalls++ },
+                        onShareResult = { shareCalls++ },
+                    )
+                }
             }
         }
+    }
+
+    private fun awaitContentDescription(description: String) {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < deadline) {
+            compose.runOnIdle { }
+            if (compose.onAllNodesWithContentDescription(description)
+                    .fetchSemanticsNodes().isNotEmpty()
+            ) {
+                return
+            }
+            Thread.sleep(25)
+        }
+        compose.onNodeWithContentDescription(description).assertExists()
     }
 
     @Test
@@ -217,10 +247,7 @@ class CastingScreenTest {
         val photo = preparedPhoto()
         setContent(availableState(ProcessingState.Preview(photo)))
 
-        compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithContentDescription("Selected photo preview")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitContentDescription("Selected photo preview")
         compose.onNodeWithTag("photo_preview_card").performScrollTo().assertExists()
         compose.onNodeWithContentDescription("Selected photo preview").assertExists()
         compose.onNodeWithTag("photo_preview_meta").assertTextContains("1600 × 1200", substring = true)
@@ -303,16 +330,17 @@ class CastingScreenTest {
                 resultSaveState = ResultSaveState.Saved("Pictures/Kirkify/test.jpg"),
             ),
         )
-        compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithContentDescription("Processed result preview")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitContentDescription("Processed result preview")
         compose.onNodeWithTag("local_result_card").performScrollTo().assertExists()
         compose.onNodeWithContentDescription("Processed result preview").assertExists()
         compose.onNodeWithTag("result_counts").assertTextContains("2 detected", substring = true)
         compose.onNodeWithTag("result_save_status").assertTextEquals("Pictures/Kirkify/test.jpg")
+        compose.onNodeWithTag("share_result_button").performScrollTo().performClick()
         compose.onNodeWithTag("choose_another_button").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals(1, chooseCalls) }
+        compose.runOnIdle {
+            assertEquals(1, shareCalls)
+            assertEquals(1, chooseCalls)
+        }
     }
 
     @Test
@@ -507,5 +535,19 @@ class CastingScreenTest {
         compose.onNodeWithTag("effect_listo").performScrollTo().performClick()
         compose.onNodeWithText("Process with Listo").assertExists()
         compose.onNodeWithText("TEST-ONLY FIXTURE · NOT AN OFFICIAL EFFECT").assertDoesNotExist()
+    }
+
+    @Test
+    fun largeFontScaleKeepsAllEffectsAndPrimaryActionsReachable() {
+        setContent(fontScale = 1.5f)
+        EffectCatalog.all.forEach { effect ->
+            compose.onNodeWithTag("effect_${effect.id}").performScrollTo().assertExists()
+        }
+        compose.onNodeWithTag("choose_photo_button")
+            .performScrollTo()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithTag("gallery_action").performScrollTo().assertExists()
+        compose.onNodeWithTag("camera_action").performScrollTo().assertExists()
     }
 }

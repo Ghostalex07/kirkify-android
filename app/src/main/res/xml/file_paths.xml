@@ -3,4 +3,7 @@
     <!-- Camera captures are written here by the system camera app through a
          temporary FileProvider grant. App-private cache, never shared storage. -->
     <cache-path name="camera_captures" path="camera_captures/" />
+    <!-- Processed results stay in app-private filesDir and are exposed only
+         through explicit temporary read grants when the user shares one. -->
+    <files-path name="results" path="results/" />
 </paths>

@@ -8,7 +8,7 @@
     <string name="home_headline">Put a face\non it.</string>
     <string name="home_subhead">Thirteen castings. One photograph. A small studio for very serious nonsense.</string>
 
-    <string name="effect_section">01 — Pick your cast</string>
+    <string name="effect_section">02 — Pick your cast</string>
 
     <string name="selected_label">ON SET</string>
     <string name="effect_id_label">EFFECT ID</string>
@@ -16,7 +16,7 @@
     <string name="effect_selected_state">Selected</string>
     <string name="effect_not_selected_state">Not selected</string>
 
-    <string name="cta_section">02 — Bring a photograph</string>
+    <string name="cta_section">01 — Start with a photo</string>
     <string name="choose_photo">Choose a photo</string>
     <string name="gallery">Gallery</string>
     <string name="camera">Camera</string>
@@ -57,7 +57,7 @@
     <string name="about_repo_title">Source</string>
     <string name="about_repo_value">github.com/Ghostalex07/kirkify-android</string>
 
-    <string name="about_footer">Kirkify 0.1.0 · Phase 5.5 · Built with Jetpack Compose</string>
+    <string name="about_footer">Kirkify 0.1.0 · Phase 5.8 · Built with Jetpack Compose</string>
 
     <string name="content_description_back">Back</string>
     <string name="content_description_gallery">Choose from gallery</string>
@@ -74,6 +74,7 @@
     <string name="photo_preparing_title">Preparing your photo</string>
     <string name="photo_preparing_body">Decoding, fixing orientation, converting and resizing on this device.</string>
     <string name="photo_preview_title">On set</string>
+    <string name="photo_preview_eyebrow">READY TO PROCESS</string>
     <string name="photo_preview_content_description">Selected photo preview</string>
     <string name="photo_preview_meta">%1$d × %2$d · %3$s · JPEG</string>
     <string name="photo_preview_note">Prepared locally. Orientation fixed, metadata stripped.</string>
@@ -91,6 +92,7 @@
 
     <string name="effect_section_hint">Only effects with verified private resources are selectable. Unavailable official effects stay disabled; a test-only fixture may appear separately in validation builds.</string>
     <string name="local_pending_badge">PENDING RESOURCES</string>
+    <string name="local_pending_badge_short">PENDING</string>
     <string name="local_official_disabled">Official effects remain disabled until verified private resources exist.</string>
     <string name="local_process_with">Process with %1$s</string>
     <string name="local_process_caption">Runs fully on this device with ONNX Runtime. No upload or runtime download.</string>
@@ -109,6 +111,9 @@
     <string name="local_result_rejected_reasons">Skipped faces</string>
     <string name="local_result_review_note">Review the result before saving. Degraded or occluded faces may look unnatural.</string>
     <string name="local_save_result">Save result</string>
+    <string name="local_share_result">Share result</string>
+    <string name="share_result_chooser_title">Share Kirkify result</string>
+    <string name="share_result_unavailable">No app available to share this result.</string>
     <string name="local_saving">Saving…</string>
     <string name="local_saved">Saved</string>
     <string name="local_retry">Try again</string>

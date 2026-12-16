@@ -1,12 +1,31 @@
 package com.ghostalex07.kirkify.core.designsystem
 
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.ghostalex07.kirkify.R
+
+/**
+ * Display headlines are brand expression, not body copy. Cap their rendered
+ * size under large accessibility font scales so heroes stay proportional and
+ * never crowd out the primary workflow; body/label text still scales fully.
+ */
+@Composable
+fun cappedDisplayStyle(base: TextStyle, maxRenderedSp: Float): TextStyle {
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val baseSize = base.fontSize.value
+    val capped = if (fontScale > 1f) minOf(baseSize, maxRenderedSp / fontScale) else baseSize
+    val ratio = if (baseSize > 0f && base.lineHeight.value > 0f) base.lineHeight.value / baseSize else 1f
+    return base.copy(
+        fontSize = capped.sp,
+        lineHeight = (capped * ratio).sp,
+    )
+}
 
 val BricolageDisplay = FontFamily(
     Font(R.font.bricolage_display_black, FontWeight.Black),

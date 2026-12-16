@@ -1,6 +1,7 @@
 package com.ghostalex07.kirkify.presentation.casting
 
 import android.graphics.Bitmap
+import android.widget.Toast
 import androidx.core.net.toUri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -23,19 +24,18 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -53,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -64,9 +65,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -76,9 +80,15 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ghostalex07.kirkify.data.photo.PhotoPreviewDecoder
+import com.ghostalex07.kirkify.data.processing.AndroidResultSharer
 import com.ghostalex07.kirkify.R
 import com.ghostalex07.kirkify.core.designsystem.ArrowRightGlyph
 import com.ghostalex07.kirkify.core.designsystem.CameraGlyph
+import com.ghostalex07.kirkify.core.designsystem.KirkifyElevation
+import com.ghostalex07.kirkify.core.designsystem.KirkifyLayout
+import com.ghostalex07.kirkify.core.designsystem.KirkifyRadius
+import com.ghostalex07.kirkify.core.designsystem.KirkifySpacing
+import com.ghostalex07.kirkify.core.designsystem.cappedDisplayStyle
 import com.ghostalex07.kirkify.core.designsystem.CheckGlyph
 import com.ghostalex07.kirkify.core.designsystem.Coral
 import com.ghostalex07.kirkify.core.designsystem.Cream
@@ -112,10 +122,16 @@ import com.ghostalex07.kirkify.domain.processing.ProcessedPhoto
 import com.ghostalex07.kirkify.domain.processing.ResultExporter
 import com.ghostalex07.kirkify.domain.processing.ResultStore
 import java.util.Locale
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
+
+/** Seam for deterministic preview decoding in JVM UI tests; production uses Dispatchers.Default. */
+internal val LocalPhotoPreviewDecodeDispatcher = staticCompositionLocalOf<CoroutineDispatcher> {
+    Dispatchers.Default
+}
 
 @Composable
 fun CastingRoute(
@@ -138,6 +154,8 @@ fun CastingRoute(
     ),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val shareUnavailableMessage = androidx.compose.ui.res.stringResource(R.string.share_result_unavailable)
 
     val galleryLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -175,6 +193,19 @@ fun CastingRoute(
         onStartProcessing = viewModel::onStartProcessing,
         onCancelProcessing = viewModel::onCancelProcessing,
         onSaveResult = viewModel::onSaveResult,
+        onShareResult = {
+            val completed = viewModel.uiState.value.processingState as? ProcessingState.Completed
+            if (completed != null) {
+                val shared = AndroidResultSharer.shareResult(context, completed.result)
+                if (!shared) {
+                    Toast.makeText(
+                        context,
+                        shareUnavailableMessage,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        },
         onOpenAbout = onOpenAbout,
     )
 }
@@ -190,69 +221,157 @@ fun CastingScreen(
     onStartProcessing: () -> Unit = {},
     onCancelProcessing: () -> Unit = {},
     onSaveResult: () -> Unit = {},
+    onShareResult: () -> Unit = {},
 ) {
     Scaffold(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
         StudioBackground {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .verticalScroll(rememberScrollState())
-                    .windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(
-                            WindowInsetsSides.Horizontal,
-                        ),
-                    )
-                    .padding(horizontal = 20.dp),
+                    .verticalScroll(rememberScrollState()),
+                contentAlignment = Alignment.TopCenter,
             ) {
-                Spacer(Modifier.height(14.dp))
-                BrandHeader(onOpenAbout = onOpenAbout)
-                Spacer(Modifier.height(38.dp))
-                Hero()
-                Spacer(Modifier.height(36.dp))
-                EffectPicker(
-                    options = state.effectOptions,
-                    selected = state.selectedEffect,
-                    testFixture = state.testFixture,
-                    message = state.effectLoadError?.let { localErrorMessage(it) } ?: state.effectMessage,
-                    onEffectSelected = onEffectSelected,
-                )
-                Spacer(Modifier.height(18.dp))
-                SelectedEffectCard(
-                    effect = state.selectedEffect,
-                    option = state.selectedOption,
-                )
-                Spacer(Modifier.height(34.dp))
-                PhotoWorkspace(
-                    state = state,
-                    onChooseAnother = onChoosePhoto,
-                    onStartProcessing = onStartProcessing,
-                    onCancelProcessing = onCancelProcessing,
-                    onSaveResult = onSaveResult,
-                )
-                Spacer(Modifier.height(18.dp))
-                PhotoCallToAction(
-                    state = state,
-                    onChoosePhoto = onChoosePhoto,
-                    onGallery = onGallery,
-                    onCamera = onCamera,
-                )
-                Spacer(Modifier.height(16.dp))
-                LocalProcessingNotice()
-                Spacer(Modifier.height(28.dp))
-                Text(
-                    text = androidx.compose.ui.res.stringResource(R.string.footer_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Sand,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(34.dp))
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val narrow = maxWidth < 360.dp
+                    val horizontalPadding = if (narrow) 16.dp else 20.dp
+                    val twoPane = maxWidth >= KirkifyLayout.twoPaneBreakpoint
+                    val contentWidth = if (twoPane) 1120.dp else KirkifyLayout.maxHomeContentWidth
+                    val workspaceVisible = hasWorkspaceContent(state)
+                    val focusWorkflow = hasActivePhotoWorkflow(state)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = contentWidth)
+                            .padding(horizontal = horizontalPadding),
+                    ) {
+                        Spacer(Modifier.height(KirkifySpacing.sm))
+                        BrandHeader(onOpenAbout = onOpenAbout)
+                        Spacer(Modifier.height(if (twoPane) KirkifySpacing.xl else KirkifySpacing.lg))
+                        if (twoPane) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(KirkifySpacing.xl),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    if (!focusWorkflow) {
+                                        Hero(compact = true)
+                                        Spacer(Modifier.height(KirkifySpacing.xl))
+                                    }
+                                    if (workspaceVisible) {
+                                        PhotoWorkspace(
+                                            state = state,
+                                            onChooseAnother = onChoosePhoto,
+                                            onStartProcessing = onStartProcessing,
+                                            onCancelProcessing = onCancelProcessing,
+                                            onSaveResult = onSaveResult,
+                                            onShareResult = onShareResult,
+                                        )
+                                        Spacer(Modifier.height(KirkifySpacing.md))
+                                    }
+                                    PhotoCallToAction(
+                                        state = state,
+                                        onChoosePhoto = onChoosePhoto,
+                                        onGallery = onGallery,
+                                        onCamera = onCamera,
+                                    )
+                                    Spacer(Modifier.height(KirkifySpacing.xl))
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    SelectedEffectCard(
+                                        effect = state.selectedEffect,
+                                        option = state.selectedOption,
+                                    )
+                                    Spacer(Modifier.height(KirkifySpacing.md))
+                                    EffectPicker(
+                                        options = state.effectOptions,
+                                        selected = state.selectedEffect,
+                                        testFixture = state.testFixture,
+                                        message = state.effectLoadError?.let { localErrorMessage(it) } ?: state.effectMessage,
+                                        onEffectSelected = onEffectSelected,
+                                    )
+                                    Spacer(Modifier.height(KirkifySpacing.lg))
+                                    LocalProcessingNotice()
+                                    Spacer(Modifier.height(KirkifySpacing.lg))
+                                    FooterNote()
+                                    Spacer(Modifier.height(KirkifySpacing.xxl))
+                                }
+                            }
+                        } else {
+                            if (!focusWorkflow) {
+                                Hero(compact = narrow)
+                                Spacer(Modifier.height(KirkifySpacing.xl))
+                            }
+                            if (workspaceVisible) {
+                                PhotoWorkspace(
+                                    state = state,
+                                    onChooseAnother = onChoosePhoto,
+                                    onStartProcessing = onStartProcessing,
+                                    onCancelProcessing = onCancelProcessing,
+                                    onSaveResult = onSaveResult,
+                                    onShareResult = onShareResult,
+                                )
+                                Spacer(Modifier.height(KirkifySpacing.md))
+                            }
+                            PhotoCallToAction(
+                                state = state,
+                                onChoosePhoto = onChoosePhoto,
+                                onGallery = onGallery,
+                                onCamera = onCamera,
+                            )
+                            Spacer(Modifier.height(KirkifySpacing.xl))
+                            SelectedEffectCard(
+                                effect = state.selectedEffect,
+                                option = state.selectedOption,
+                            )
+                            Spacer(Modifier.height(KirkifySpacing.md))
+                            EffectPicker(
+                                options = state.effectOptions,
+                                selected = state.selectedEffect,
+                                testFixture = state.testFixture,
+                                message = state.effectLoadError?.let { localErrorMessage(it) } ?: state.effectMessage,
+                                onEffectSelected = onEffectSelected,
+                            )
+                            Spacer(Modifier.height(KirkifySpacing.lg))
+                            LocalProcessingNotice()
+                            Spacer(Modifier.height(KirkifySpacing.lg))
+                            FooterNote()
+                            Spacer(Modifier.height(KirkifySpacing.xxl))
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+private fun hasActivePhotoWorkflow(state: CastingUiState): Boolean =
+    when (state.processingState) {
+        is ProcessingState.PreparingImage,
+        is ProcessingState.Preview,
+        is ProcessingState.LocalProcessing,
+        is ProcessingState.Completed,
+        is ProcessingState.LocalError,
+        is ProcessingState.Error,
+        -> true
+        else -> false
+    }
+
+private fun hasWorkspaceContent(state: CastingUiState): Boolean =
+    state.pickerState !is PhotoPickerState.Idle || hasActivePhotoWorkflow(state)
+
+@Composable
+private fun FooterNote() {
+    Text(
+        text = androidx.compose.ui.res.stringResource(R.string.footer_note),
+        style = MaterialTheme.typography.bodySmall,
+        color = Sand,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -307,32 +426,47 @@ private fun BrandHeader(onOpenAbout: () -> Unit) {
 }
 
 @Composable
-private fun Hero() {
+private fun Hero(compact: Boolean) {
     Column {
         Text(
             text = androidx.compose.ui.res.stringResource(R.string.home_eyebrow),
             style = MaterialTheme.typography.labelMedium,
             color = Lime,
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(KirkifySpacing.sm))
         Text(
             text = androidx.compose.ui.res.stringResource(R.string.home_headline),
-            style = MaterialTheme.typography.displayLarge,
+            style = cappedDisplayStyle(
+                base = MaterialTheme.typography.displayMedium,
+                maxRenderedSp = if (compact) 42f else 50f,
+            ),
             color = Cream,
-            modifier = Modifier.testTag("home_headline"),
+            modifier = Modifier
+                .semantics { heading() }
+                .testTag("home_headline"),
         )
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(KirkifySpacing.sm))
         Text(
             text = androidx.compose.ui.res.stringResource(R.string.home_subhead),
             style = MaterialTheme.typography.bodyLarge,
             color = CreamDim,
-            modifier = Modifier.fillMaxWidth(0.94f),
+            modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(20.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MetaPill("13 CASTINGS", Lime)
-            MetaPill("01 PHOTO", CreamDim)
-            MetaPill("LOCAL", Lime)
+        Spacer(Modifier.height(KirkifySpacing.md))
+        if (LocalDensity.current.fontScale >= 1.3f) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MetaPill("13 CASTINGS", Lime)
+                    MetaPill("01 PHOTO", CreamDim)
+                }
+                MetaPill("LOCAL", Lime)
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MetaPill("13 CASTINGS", Lime)
+                MetaPill("01 PHOTO", CreamDim)
+                MetaPill("LOCAL", Lime)
+            }
         }
     }
 }
@@ -387,16 +521,18 @@ private fun EffectPicker(
         }
         Spacer(Modifier.height(16.dp))
         BoxWithConstraints {
+            val fontScale = LocalDensity.current.fontScale
             val columns = when {
                 maxWidth >= 840.dp -> 5
                 maxWidth >= 560.dp -> 4
+                maxWidth < 300.dp || fontScale >= 1.25f -> 2
                 else -> 3
             }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(KirkifySpacing.sm)) {
                 options.chunked(columns).forEachIndexed { rowIndex, row ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(KirkifySpacing.sm),
                     ) {
                         row.forEachIndexed { colIndex, option ->
                             val index = rowIndex * columns + colIndex
@@ -449,7 +585,7 @@ private fun EffectTile(
         label = "effectTileBackground",
     )
     val contentColor by animateColorAsState(
-        targetValue = if (selected) Ink else if (available) Cream else Cream.copy(alpha = 0.55f),
+        targetValue = if (selected) Ink else if (available) Cream else CreamDim,
         animationSpec = tween(durationMillis = 180),
         label = "effectTileContent",
     )
@@ -458,7 +594,7 @@ private fun EffectTile(
         1 -> CreamDim
         else -> Sand
     }
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(KirkifyRadius.medium)
     val stateLabel = if (!available) {
         androidx.compose.ui.res.stringResource(R.string.local_pending_badge)
     } else {
@@ -475,19 +611,19 @@ private fun EffectTile(
 
     Column(
         modifier = modifier
-            .heightIn(min = 142.dp)
+            .heightIn(min = 128.dp)
             .graphicsLayer {
                 scaleX = pressedScale
                 scaleY = pressedScale
-                alpha = if (available) 1f else 0.6f
+                alpha = if (available) 1f else 0.82f
             }
             .then(
                 if (selected) {
                     Modifier.shadow(
-                        elevation = 14.dp,
+                        elevation = KirkifyElevation.selected,
                         shape = shape,
-                        ambientColor = Lime.copy(alpha = 0.5f),
-                        spotColor = Lime.copy(alpha = 0.5f),
+                        ambientColor = Lime.copy(alpha = 0.4f),
+                        spotColor = Lime.copy(alpha = 0.4f),
                     )
                 } else {
                     Modifier
@@ -515,7 +651,7 @@ private fun EffectTile(
                 stateDescription = stateLabel
             }
             .testTag("effect_${effect.id}")
-            .padding(11.dp),
+            .padding(10.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(
@@ -538,8 +674,8 @@ private fun EffectTile(
                     CheckGlyph(color = Lime, modifier = Modifier.size(10.dp))
                 }
                 !available -> Text(
-                    text = "PENDING",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp, letterSpacing = 0.5.sp),
+                    text = androidx.compose.ui.res.stringResource(R.string.local_pending_badge_short),
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.5.sp),
                     color = Sand,
                     maxLines = 1,
                 )
@@ -551,14 +687,14 @@ private fun EffectTile(
             color = if (selected) Ink.copy(alpha = 0.86f) else accent,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp),
+                .height(44.dp),
         )
         Column {
             Text(
                 text = effect.displayName,
                 style = MaterialTheme.typography.titleSmall.copy(
                     fontSize = 13.sp,
-                    lineHeight = 15.sp,
+                    lineHeight = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                 ),
                 color = contentColor,
@@ -568,12 +704,10 @@ private fun EffectTile(
             Spacer(Modifier.height(3.dp))
             Text(
                 text = effect.id.uppercase(),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 8.5.sp,
-                    letterSpacing = 0.9.sp,
-                ),
-                color = if (selected) Ink.copy(alpha = 0.58f) else Sand,
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
+                color = if (selected) Ink.copy(alpha = 0.68f) else Sand,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -733,6 +867,7 @@ private fun PhotoWorkspace(
     onStartProcessing: () -> Unit,
     onCancelProcessing: () -> Unit,
     onSaveResult: () -> Unit,
+    onShareResult: () -> Unit,
 ) {
     val hasPickerContent = state.pickerState !is PhotoPickerState.Idle
     val hasProcessingContent = when (state.processingState) {
@@ -791,6 +926,7 @@ private fun PhotoWorkspace(
                 result = processing.result,
                 saveState = state.resultSaveState,
                 onSaveResult = onSaveResult,
+                onShareResult = onShareResult,
                 onChooseAnother = onChooseAnother,
             )
             is ProcessingState.LocalError -> LocalErrorCard(
@@ -890,11 +1026,22 @@ private fun PreviewCard(
         modifier = Modifier.fillMaxWidth().testTag("photo_preview_card"),
     ) {
         Column(Modifier.padding(16.dp)) {
-            Text(
-                text = androidx.compose.ui.res.stringResource(R.string.photo_preview_title).uppercase(),
-                style = MaterialTheme.typography.labelMedium,
-                color = Lime,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = androidx.compose.ui.res.stringResource(R.string.photo_preview_title).uppercase(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Lime,
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = androidx.compose.ui.res.stringResource(R.string.photo_preview_eyebrow),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Sand,
+                )
+            }
             Spacer(Modifier.height(12.dp))
             PhotoPreviewImage(photo)
             Spacer(Modifier.height(12.dp))
@@ -939,10 +1086,10 @@ private fun PreviewCard(
                         contentColor = Ink,
                     ),
                     shape = RoundedCornerShape(18.dp),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
+                        .heightIn(min = 54.dp)
                         .testTag("process_button"),
                 ) {
                     Text(
@@ -995,7 +1142,9 @@ private fun PreviewCard(
             Spacer(Modifier.height(10.dp))
             TextButton(
                 onClick = onChooseAnother,
-                modifier = Modifier.testTag("choose_another_button"),
+                modifier = Modifier
+                    .sizeIn(minHeight = 48.dp)
+                    .testTag("choose_another_button"),
             ) {
                 Text(
                     text = androidx.compose.ui.res.stringResource(R.string.choose_another),
@@ -1045,7 +1194,9 @@ private fun LocalProcessingCard(
             Spacer(Modifier.height(10.dp))
             TextButton(
                 onClick = onCancelProcessing,
-                modifier = Modifier.testTag("cancel_processing_button"),
+                modifier = Modifier
+                    .sizeIn(minHeight = 48.dp)
+                    .testTag("cancel_processing_button"),
             ) {
                 Text(
                     text = androidx.compose.ui.res.stringResource(R.string.local_cancel),
@@ -1079,6 +1230,7 @@ private fun ResultCard(
     result: ProcessedPhoto,
     saveState: ResultSaveState,
     onSaveResult: () -> Unit,
+    onShareResult: () -> Unit,
     onChooseAnother: () -> Unit,
 ) {
     Surface(
@@ -1175,10 +1327,10 @@ private fun ResultCard(
                     disabledContentColor = Ink.copy(alpha = 0.6f),
                 ),
                 shape = RoundedCornerShape(18.dp),
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp)
+                    .heightIn(min = 54.dp)
                     .testTag("save_result_button"),
             ) {
                 Text(
@@ -1211,10 +1363,32 @@ private fun ResultCard(
                 }
                 else -> Unit
             }
+            Spacer(Modifier.height(10.dp))
+            Surface(
+                onClick = onShareResult,
+                shape = RoundedCornerShape(KirkifyRadius.medium),
+                color = InkSoft,
+                contentColor = Cream,
+                border = BorderStroke(1.dp, Line),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 54.dp)
+                    .testTag("share_result_button"),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = androidx.compose.ui.res.stringResource(R.string.local_share_result),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Cream,
+                    )
+                }
+            }
             Spacer(Modifier.height(8.dp))
             TextButton(
                 onClick = onChooseAnother,
-                modifier = Modifier.testTag("choose_another_button"),
+                modifier = Modifier
+                    .sizeIn(minHeight = 48.dp)
+                    .testTag("choose_another_button"),
             ) {
                 Text(
                     text = androidx.compose.ui.res.stringResource(R.string.choose_another),
@@ -1242,7 +1416,9 @@ private fun LocalErrorCard(
             Spacer(Modifier.height(6.dp))
             TextButton(
                 onClick = onRetry,
-                modifier = Modifier.testTag("retry_processing_button"),
+                modifier = Modifier
+                    .sizeIn(minHeight = 48.dp)
+                    .testTag("retry_processing_button"),
             ) {
                 Text(
                     text = androidx.compose.ui.res.stringResource(R.string.local_retry),
@@ -1280,8 +1456,9 @@ private fun LocalFilePreviewImage(
     var bitmap by remember(path) { mutableStateOf<Bitmap?>(null) }
     var failed by remember(path) { mutableStateOf(false) }
 
+    val decodeDispatcher = LocalPhotoPreviewDecodeDispatcher.current
     LaunchedEffect(path) {
-        val decoded = withContext(Dispatchers.Default) {
+        val decoded = withContext(decodeDispatcher) {
             PhotoPreviewDecoder.decode(path)
         }
         if (!isActive) {
@@ -1536,10 +1713,10 @@ private fun PhotoCallToAction(
                 style = MaterialTheme.typography.labelMedium,
                 color = Ink.copy(alpha = 0.60f),
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = androidx.compose.ui.res.stringResource(R.string.choose_photo),
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineSmall,
                 color = Ink,
             )
             Spacer(Modifier.height(8.dp))
@@ -1558,11 +1735,11 @@ private fun PhotoCallToAction(
                     disabledContainerColor = Ink.copy(alpha = 0.35f),
                     disabledContentColor = Cream.copy(alpha = 0.6f),
                 ),
-                shape = RoundedCornerShape(18.dp),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 0.dp),
+                shape = RoundedCornerShape(KirkifyRadius.medium),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(58.dp)
+                    .heightIn(min = 58.dp)
                     .testTag("choose_photo_button"),
             ) {
                 Text(
@@ -1575,35 +1752,51 @@ private fun PhotoCallToAction(
                 ArrowRightGlyph(color = Lime)
             }
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SourceCard(
-                    label = androidx.compose.ui.res.stringResource(R.string.gallery),
-                    hint = androidx.compose.ui.res.stringResource(R.string.gallery_picker_hint),
-                    contentDescription = androidx.compose.ui.res.stringResource(
-                        R.string.content_description_gallery,
-                    ),
-                    onClick = onGallery,
-                    enabled = !busy,
-                    icon = { PhotoGlyph(color = Ink) },
-                    modifier = Modifier.weight(1f).testTag("gallery_action"),
-                )
-                SourceCard(
-                    label = androidx.compose.ui.res.stringResource(R.string.camera),
-                    hint = androidx.compose.ui.res.stringResource(R.string.camera_intent_hint),
-                    contentDescription = androidx.compose.ui.res.stringResource(
-                        R.string.content_description_camera,
-                    ),
-                    onClick = onCamera,
-                    enabled = !busy,
-                    icon = { CameraGlyph(color = Ink) },
-                    modifier = Modifier.weight(1f).testTag("camera_action"),
-                )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val stackSources = maxWidth < 270.dp || LocalDensity.current.fontScale >= 1.3f
+                val gallery: @Composable (Modifier) -> Unit = { modifier ->
+                    SourceCard(
+                        label = androidx.compose.ui.res.stringResource(R.string.gallery),
+                        hint = androidx.compose.ui.res.stringResource(R.string.gallery_picker_hint),
+                        contentDescription = androidx.compose.ui.res.stringResource(
+                            R.string.content_description_gallery,
+                        ),
+                        onClick = onGallery,
+                        enabled = !busy,
+                        icon = { PhotoGlyph(color = Ink) },
+                        modifier = modifier.testTag("gallery_action"),
+                    )
+                }
+                val camera: @Composable (Modifier) -> Unit = { modifier ->
+                    SourceCard(
+                        label = androidx.compose.ui.res.stringResource(R.string.camera),
+                        hint = androidx.compose.ui.res.stringResource(R.string.camera_intent_hint),
+                        contentDescription = androidx.compose.ui.res.stringResource(
+                            R.string.content_description_camera,
+                        ),
+                        onClick = onCamera,
+                        enabled = !busy,
+                        icon = { CameraGlyph(color = Ink) },
+                        modifier = modifier.testTag("camera_action"),
+                    )
+                }
+                if (stackSources) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        gallery(Modifier.fillMaxWidth())
+                        camera(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        gallery(Modifier.weight(1f))
+                        camera(Modifier.weight(1f))
+                    }
+                }
             }
             Spacer(Modifier.height(14.dp))
             Text(
                 text = androidx.compose.ui.res.stringResource(R.string.source_available_later),
                 style = MaterialTheme.typography.labelSmall,
-                color = Ink.copy(alpha = 0.52f),
+                color = Ink.copy(alpha = 0.70f),
             )
         }
     }
@@ -1622,16 +1815,16 @@ private fun SourceCard(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(KirkifyRadius.small + 2.dp),
         color = Ink.copy(alpha = if (enabled) 0.055f else 0.03f),
         contentColor = Ink,
         border = BorderStroke(1.dp, Ink.copy(alpha = 0.16f)),
         modifier = modifier
-            .height(64.dp)
+            .heightIn(min = 64.dp)
             .semantics { this.contentDescription = contentDescription },
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             icon()
@@ -1646,12 +1839,9 @@ private fun SourceCard(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = hint,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 8.sp,
-                        letterSpacing = 1.0.sp,
-                    ),
-                    color = Ink.copy(alpha = 0.5f),
-                    maxLines = 1,
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
+                    color = Ink.copy(alpha = 0.70f),
+                    maxLines = 2,
                 )
             }
         }

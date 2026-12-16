@@ -1,6 +1,9 @@
 package com.ghostalex07.kirkify.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -75,5 +78,22 @@ class AboutScreenTest {
         setContent()
         compose.onNodeWithTag("back_button").performClick()
         compose.runOnIdle { assertEquals(1, backCalls) }
+    }
+
+    @Test
+    fun aboutRemainsReadableAtLargeFontScale() {
+        compose.setContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(base.density, 1.5f)) {
+                KirkifyTheme {
+                    AboutRoute(onBack = { backCalls++ })
+                }
+            }
+        }
+        compose.onNodeWithTag("about_headline").assertExists()
+        compose.onNodeWithText("How local processing works")
+            .performScrollTo()
+            .assertExists()
+        compose.onNodeWithText("Privacy, for now").performScrollTo().assertExists()
     }
 }

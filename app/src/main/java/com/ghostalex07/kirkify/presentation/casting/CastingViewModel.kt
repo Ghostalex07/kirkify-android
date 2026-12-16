@@ -159,13 +159,32 @@ class CastingViewModel(
     }
 
     fun onEffectSelected(effect: Effect) {
-        if (_uiState.value.processingState is ProcessingState.LocalProcessing) return
-        val option = _uiState.value.let { state ->
+        val current = _uiState.value
+        if (current.processingState is ProcessingState.LocalProcessing) return
+        val option = current.let { state ->
             state.effectOptions.firstOrNull { it.effect.id == effect.id }
                 ?: state.testFixture?.takeIf { it.effect.id == effect.id }
         } ?: return
         if (!option.isAvailable) return
-        _uiState.update { it.copy(selectedEffect = option.effect) }
+        if (option.effect.id == current.selectedEffect.id) return
+        val selected = current.copy(selectedEffect = option.effect)
+        val next = when (current.processingState) {
+            is ProcessingState.Completed,
+            is ProcessingState.LocalError,
+            -> {
+                saveJob?.cancel()
+                saveJob = null
+                currentResult?.let { resultStore.delete(it.resultId) }
+                currentResult = null
+                selected.copy(
+                    processingState = currentPhoto?.let { ProcessingState.Preview(it) }
+                        ?: ProcessingState.Idle,
+                    resultSaveState = ResultSaveState.Idle,
+                )
+            }
+            else -> selected
+        }
+        _uiState.update { next }
     }
 
     fun onChoosePhoto() = openGallery()
