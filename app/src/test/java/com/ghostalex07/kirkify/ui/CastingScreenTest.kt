@@ -29,6 +29,12 @@ import com.ghostalex07.kirkify.domain.model.Effect
 import com.ghostalex07.kirkify.domain.model.EffectCatalog
 import com.ghostalex07.kirkify.domain.model.PhotoDraft
 import com.ghostalex07.kirkify.domain.model.ProcessingState
+import com.ghostalex07.kirkify.domain.model.ResultId
+import com.ghostalex07.kirkify.domain.processing.EffectAvailability
+import com.ghostalex07.kirkify.domain.processing.EffectOption
+import com.ghostalex07.kirkify.domain.processing.LocalProcessingError
+import com.ghostalex07.kirkify.domain.processing.PipelineStage
+import com.ghostalex07.kirkify.domain.processing.ProcessedPhoto
 import com.ghostalex07.kirkify.domain.photo.PhotoPreparationError
 import com.ghostalex07.kirkify.domain.photo.PhotoSelectionError
 import com.ghostalex07.kirkify.domain.photo.PreparedPhoto
@@ -36,6 +42,7 @@ import com.ghostalex07.kirkify.presentation.casting.CastingScreen
 import com.ghostalex07.kirkify.presentation.casting.CastingUiState
 import com.ghostalex07.kirkify.presentation.casting.PhotoPickerState
 import com.ghostalex07.kirkify.presentation.casting.PhotoSource
+import com.ghostalex07.kirkify.presentation.casting.ResultSaveState
 import java.io.File
 import java.io.FileOutputStream
 import org.junit.Assert.assertEquals
@@ -57,6 +64,9 @@ class CastingScreenTest {
     private var galleryCalls = 0
     private var cameraCalls = 0
     private var aboutCalls = 0
+    private var startCalls = 0
+    private var cancelCalls = 0
+    private var saveCalls = 0
     private lateinit var previewFile: File
 
     @Before
@@ -78,7 +88,22 @@ class CastingScreenTest {
         heightPx = 1200,
     )
 
-    private fun setContent(initial: CastingUiState = CastingUiState()) {
+    private fun availableOptions(): List<EffectOption> = EffectCatalog.all.map { effect ->
+        EffectOption(
+            effect = effect,
+            availability = EffectAvailability.AvailablePrivate,
+            isTestOnly = false,
+            embeddingCount = 1,
+            provenance = "test fixture only",
+        )
+    }
+
+    private fun availableState(processing: ProcessingState = ProcessingState.Idle) = CastingUiState(
+        effectOptions = availableOptions(),
+        processingState = processing,
+    )
+
+    private fun setContent(initial: CastingUiState = availableState()) {
         compose.setContent {
             var current by remember { mutableStateOf(initial) }
             KirkifyTheme {
@@ -89,6 +114,9 @@ class CastingScreenTest {
                     onGallery = { galleryCalls++ },
                     onCamera = { cameraCalls++ },
                     onOpenAbout = { aboutCalls++ },
+                    onStartProcessing = { startCalls++ },
+                    onCancelProcessing = { cancelCalls++ },
+                    onSaveResult = { saveCalls++ },
                 )
             }
         }
@@ -136,7 +164,7 @@ class CastingScreenTest {
             assertEquals(1, galleryCalls)
             assertEquals(1, cameraCalls)
         }
-        compose.onNodeWithText("nothing is uploaded yet", substring = true).assertExists()
+        compose.onNodeWithText("nothing is uploaded", substring = true).assertExists()
     }
 
     @Test
@@ -164,10 +192,10 @@ class CastingScreenTest {
     }
 
     @Test
-    fun remoteProcessingNoticeIsVisible() {
+    fun localProcessingNoticeIsVisible() {
         setContent()
-        compose.onNodeWithTag("remote_notice").performScrollTo().assertExists()
-        compose.onNodeWithText("Processed on a remote server").assertExists()
+        compose.onNodeWithTag("local_notice").performScrollTo().assertExists()
+        compose.onNodeWithText("Processed on this device").assertExists()
     }
 
     @Test
@@ -184,9 +212,9 @@ class CastingScreenTest {
     }
 
     @Test
-    fun previewStateShowsRealImageAndPhaseFourPlaceholder() {
+    fun previewStateShowsRealImageAndLocalProcessAction() {
         val photo = preparedPhoto()
-        setContent(CastingUiState(processingState = ProcessingState.Preview(photo)))
+        setContent(availableState(ProcessingState.Preview(photo)))
 
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithContentDescription("Selected photo preview")
@@ -196,12 +224,106 @@ class CastingScreenTest {
         compose.onNodeWithContentDescription("Selected photo preview").assertExists()
         compose.onNodeWithTag("photo_preview_meta").assertTextContains("1600 × 1200", substring = true)
         compose.onNodeWithTag("photo_preview_meta").assertTextContains("JPEG", substring = true)
-        compose.onNodeWithTag("process_placeholder").assertExists()
+        compose.onNodeWithTag("process_button").assertExists()
         compose.onNodeWithText("Process with Kirk").assertExists()
-        compose.onNodeWithText("PHASE 4").assertExists()
-        compose.onNodeWithText("Upload and processing arrive in Phase 4", substring = true).assertExists()
+        compose.onNodeWithTag("process_button").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1, startCalls) }
         compose.onNodeWithTag("choose_another_button").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, chooseCalls) }
+    }
+
+    @Test
+    fun pendingEffectsAreDisabledAndNotSelectable() {
+        setContent(CastingUiState())
+        EffectCatalog.all.forEach { effect ->
+            compose.onNodeWithTag("effect_${effect.id}").performScrollTo().assertIsNotEnabled()
+        }
+        compose.onNodeWithTag("selected_effect_status").assertTextEquals("PENDING RESOURCES")
+    }
+
+    @Test
+    fun disabledEffectShowsDisabledProcessActionAndTestFixtureIsClearlyMarked() {
+        val photo = preparedPhoto()
+        val fixture = EffectOption(
+            effect = Effect("test_only_fixture", "Test fixture (validation only)", "T", "test"),
+            availability = EffectAvailability.AvailableTestOnly,
+            isTestOnly = true,
+            embeddingCount = 1,
+            provenance = "Authorized NASA public-domain test fixture",
+        )
+        setContent(
+            CastingUiState(
+                effectOptions = EffectCatalog.all.map {
+                    EffectOption(it, EffectAvailability.PendingResources)
+                },
+                testFixture = fixture,
+                selectedEffect = EffectCatalog.default,
+                processingState = ProcessingState.Preview(photo),
+            ),
+        )
+        compose.onNodeWithText("TEST-ONLY FIXTURE · NOT AN OFFICIAL EFFECT").performScrollTo().assertExists()
+        compose.onNodeWithTag("effect_test_only_fixture").performScrollTo().assertExists()
+        compose.onNodeWithTag("process_disabled").assertExists()
+    }
+
+    @Test
+    fun localProcessingShowsRealStageAndCancelAction() {
+        setContent(
+            CastingUiState(
+                effectOptions = availableOptions(),
+                processingState = ProcessingState.LocalProcessing(PipelineStage.SwappingFace(2, 5)),
+            ),
+        )
+        compose.onNodeWithTag("local_processing_card").performScrollTo().assertExists()
+        compose.onNodeWithTag("local_stage_text").assertTextEquals("Processing face 2 of 5…")
+        compose.onNodeWithTag("cancel_processing_button").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1, cancelCalls) }
+    }
+
+    @Test
+    fun completedResultShowsRealPreviewAndSaveAction() {
+        val result = ProcessedPhoto(
+            resultId = ResultId("res-1"),
+            localPath = previewFile.absolutePath,
+            width = 1600,
+            height = 1200,
+            effectId = "kirk",
+            facesDetected = 2,
+            facesSwapped = 1,
+            facesRejected = 1,
+            rejectionReasons = emptyList(),
+            warnings = emptyList(),
+            isTestOnly = false,
+        )
+        setContent(
+            CastingUiState(
+                effectOptions = availableOptions(),
+                processingState = ProcessingState.Completed(result),
+                resultSaveState = ResultSaveState.Saved("Pictures/Kirkify/test.jpg"),
+            ),
+        )
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithContentDescription("Processed result preview")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("local_result_card").performScrollTo().assertExists()
+        compose.onNodeWithContentDescription("Processed result preview").assertExists()
+        compose.onNodeWithTag("result_counts").assertTextContains("2 detected", substring = true)
+        compose.onNodeWithTag("result_save_status").assertTextEquals("Pictures/Kirkify/test.jpg")
+        compose.onNodeWithTag("choose_another_button").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1, chooseCalls) }
+    }
+
+    @Test
+    fun localTypedErrorIsDisplayed() {
+        setContent(
+            CastingUiState(
+                effectOptions = availableOptions(),
+                processingState = ProcessingState.LocalError(LocalProcessingError.NoFacesDetected),
+            ),
+        )
+        compose.onNodeWithTag("local_error").performScrollTo().assertExists()
+        compose.onNodeWithText("No faces were detected in that photo.").assertExists()
     }
 
     @Test

@@ -15,6 +15,16 @@ import com.ghostalex07.kirkify.domain.photo.PhotoPreparationOutcome
 import com.ghostalex07.kirkify.domain.photo.PhotoPreparer
 import com.ghostalex07.kirkify.domain.photo.PhotoSelectionError
 import com.ghostalex07.kirkify.domain.photo.PreparedPhoto
+import com.ghostalex07.kirkify.domain.processing.EffectAvailability
+import com.ghostalex07.kirkify.domain.processing.EffectOption
+import com.ghostalex07.kirkify.domain.processing.EffectRepository
+import com.ghostalex07.kirkify.domain.processing.LocalPhotoProcessor
+import com.ghostalex07.kirkify.domain.processing.LocalProcessingError
+import com.ghostalex07.kirkify.domain.processing.LocalProcessingResult
+import com.ghostalex07.kirkify.domain.processing.PipelineStage
+import com.ghostalex07.kirkify.domain.processing.ProcessedPhoto
+import com.ghostalex07.kirkify.domain.processing.ResultExporter
+import com.ghostalex07.kirkify.domain.processing.ResultStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -45,16 +55,52 @@ sealed interface CastingEffect {
     data class LaunchCamera(val uri: String) : CastingEffect
 }
 
+sealed interface ResultSaveState {
+    data object Idle : ResultSaveState
+    data object Saving : ResultSaveState
+    data class Saved(val location: String) : ResultSaveState
+    data class Failed(val error: LocalProcessingError) : ResultSaveState
+}
+
+private fun pendingOptions(reason: String): List<EffectOption> =
+    EffectCatalog.all.map { effect ->
+        EffectOption(
+            effect = effect,
+            availability = EffectAvailability.PendingResources,
+            statusReason = reason,
+            isTestOnly = false,
+            embeddingCount = 0,
+        )
+    }
+
 data class CastingUiState(
     val selectedEffect: Effect = EffectCatalog.default,
-    /** Phase 3 reaches Idle, PreparingImage, Preview and preparation Error only. */
+    val effectOptions: List<EffectOption> = pendingOptions(
+        "Private effect resources are not installed in this build.",
+    ),
+    val testFixture: EffectOption? = null,
+    val effectLoadError: LocalProcessingError? = null,
+    val effectMessage: String? = null,
+    /** Phase 3/5.3 states: Idle, PreparingImage, Preview, LocalProcessing, Completed, LocalError, Error. */
     val processingState: ProcessingState = ProcessingState.Idle,
     val pickerState: PhotoPickerState = PhotoPickerState.Idle,
-)
+    val resultSaveState: ResultSaveState = ResultSaveState.Idle,
+) {
+    val selectedOption: EffectOption?
+        get() = effectOptions.firstOrNull { it.effect.id == selectedEffect.id }
+            ?: testFixture?.takeIf { it.effect.id == selectedEffect.id }
+
+    val canProcessSelected: Boolean
+        get() = selectedOption?.isAvailable == true
+}
 
 class CastingViewModel(
     private val photoPreparer: PhotoPreparer,
     private val cameraCaptureStore: CameraCaptureStore,
+    private val effectRepository: EffectRepository,
+    private val localPhotoProcessor: LocalPhotoProcessor,
+    private val resultStore: ResultStore,
+    private val resultExporter: ResultExporter,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CastingUiState())
@@ -64,20 +110,62 @@ class CastingViewModel(
     val effects = _effects.receiveAsFlow()
 
     private var prepareJob: Job? = null
+    private var processJob: Job? = null
+    private var saveJob: Job? = null
     private var generation = 0L
+    private var processGeneration = 0L
     private var currentPhoto: PreparedPhoto? = null
+    private var currentResult: ProcessedPhoto? = null
     private var pendingCamera: CameraCaptureTarget? = null
 
     init {
-        // A new ViewModel instance means a fresh UI (including after process
-        // death): earlier prepared files and old camera captures are orphans.
         photoPreparer.cleanupOrphans()
         cameraCaptureStore.cleanupAbandoned()
+        resultStore.cleanupOrphans()
+        viewModelScope.launch { loadEffectOptions() }
+    }
+
+    private suspend fun loadEffectOptions() {
+        when (val result = effectRepository.state()) {
+            is LocalProcessingResult.Success -> {
+                val state = result.value
+                _uiState.update { current ->
+                    val currentOption = state.find(current.selectedEffect.id)
+                    val replacement = if (currentOption?.isAvailable == true) {
+                        currentOption.effect
+                    } else {
+                        state.firstAvailable()?.effect ?: currentOption?.effect ?: current.selectedEffect
+                    }
+                    current.copy(
+                        effectOptions = state.options,
+                        testFixture = state.testFixture,
+                        selectedEffect = replacement,
+                        effectLoadError = null,
+                        effectMessage = state.message,
+                    )
+                }
+            }
+            is LocalProcessingResult.Failure -> {
+                _uiState.update { current ->
+                    current.copy(
+                        effectOptions = pendingOptions("Effect resources could not be verified."),
+                        testFixture = null,
+                        effectLoadError = result.error,
+                        effectMessage = null,
+                    )
+                }
+            }
+        }
     }
 
     fun onEffectSelected(effect: Effect) {
-        val canonical = EffectCatalog.find(effect.id) ?: return
-        _uiState.update { it.copy(selectedEffect = canonical) }
+        if (_uiState.value.processingState is ProcessingState.LocalProcessing) return
+        val option = _uiState.value.let { state ->
+            state.effectOptions.firstOrNull { it.effect.id == effect.id }
+                ?: state.testFixture?.takeIf { it.effect.id == effect.id }
+        } ?: return
+        if (!option.isAvailable) return
+        _uiState.update { it.copy(selectedEffect = option.effect) }
     }
 
     fun onChoosePhoto() = openGallery()
@@ -152,9 +240,6 @@ class CastingViewModel(
         val target = pendingCamera
         pendingCamera = null
         if (target == null) {
-            // Result delivered after process death/recreation without a live
-            // capture target: never pretend a file exists; orphan cleanup
-            // removes the abandoned file later.
             _uiState.update { it.copy(pickerState = PhotoPickerState.Cancelled(PhotoSource.Camera)) }
             return
         }
@@ -182,11 +267,13 @@ class CastingViewModel(
         generation += 1
         val myGeneration = generation
         prepareJob?.cancel()
+        cancelProcessingAndDiscardResult()
         discardCurrentPhoto()
 
         _uiState.update {
             it.copy(
                 pickerState = PhotoPickerState.Idle,
+                resultSaveState = ResultSaveState.Idle,
                 processingState = ProcessingState.PreparingImage(
                     when (source) {
                         PhotoSource.Gallery -> "Gallery photo"
@@ -239,6 +326,115 @@ class CastingViewModel(
         }
     }
 
+    fun onStartProcessing() {
+        val photo = currentPhoto ?: return
+        val option = _uiState.value.selectedOption ?: return
+        if (_uiState.value.processingState is ProcessingState.LocalProcessing) return
+        if (!option.isAvailable) {
+            _uiState.update {
+                it.copy(processingState = ProcessingState.LocalError(LocalProcessingError.EffectUnavailable))
+            }
+            return
+        }
+        processGeneration += 1
+        val myGeneration = processGeneration
+        processJob?.cancel()
+        currentResult?.let { resultStore.delete(it.resultId) }
+        currentResult = null
+        _uiState.update {
+            it.copy(
+                processingState = ProcessingState.LocalProcessing(PipelineStage.LoadingAssets),
+                resultSaveState = ResultSaveState.Idle,
+            )
+        }
+        processJob = viewModelScope.launch {
+            try {
+                val outcome = localPhotoProcessor.process(photo, option.effect.id) { stage ->
+                    if (myGeneration == processGeneration) {
+                        _uiState.update { current ->
+                            if (current.processingState is ProcessingState.LocalProcessing) {
+                                current.copy(processingState = ProcessingState.LocalProcessing(stage))
+                            } else current
+                        }
+                    }
+                }
+                if (myGeneration != processGeneration) {
+                    if (outcome is LocalProcessingResult.Success) resultStore.delete(outcome.value.resultId)
+                    return@launch
+                }
+                when (outcome) {
+                    is LocalProcessingResult.Success -> {
+                        currentResult = outcome.value
+                        _uiState.update {
+                            it.copy(
+                                processingState = ProcessingState.Completed(outcome.value),
+                                resultSaveState = ResultSaveState.Idle,
+                            )
+                        }
+                    }
+                    is LocalProcessingResult.Failure -> {
+                        _uiState.update {
+                            it.copy(processingState = ProcessingState.LocalError(outcome.error))
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                if (myGeneration == processGeneration) {
+                    _uiState.update {
+                        it.copy(
+                            processingState = ProcessingState.LocalError(
+                                LocalProcessingError.ProcessingFailed(error.javaClass.simpleName),
+                            ),
+                        )
+                    }
+                }
+            } finally {
+                if (myGeneration == processGeneration) processJob = null
+            }
+        }
+    }
+
+    fun onCancelProcessing() {
+        val photo = currentPhoto ?: return
+        if (_uiState.value.processingState !is ProcessingState.LocalProcessing) return
+        processGeneration += 1
+        processJob?.cancel()
+        processJob = null
+        _uiState.update {
+            it.copy(
+                processingState = ProcessingState.Preview(photo),
+                resultSaveState = ResultSaveState.Idle,
+            )
+        }
+    }
+
+    fun onSaveResult() {
+        val result = currentResult ?: return
+        if (_uiState.value.resultSaveState is ResultSaveState.Saving) return
+        _uiState.update { it.copy(resultSaveState = ResultSaveState.Saving) }
+        saveJob?.cancel()
+        saveJob = viewModelScope.launch {
+            when (val exported = resultExporter.exportToGallery(result)) {
+                is LocalProcessingResult.Success -> _uiState.update {
+                    it.copy(resultSaveState = ResultSaveState.Saved(exported.value))
+                }
+                is LocalProcessingResult.Failure -> _uiState.update {
+                    it.copy(resultSaveState = ResultSaveState.Failed(exported.error))
+                }
+            }
+        }
+    }
+
+    private fun cancelProcessingAndDiscardResult() {
+        processGeneration += 1
+        processJob?.cancel()
+        processJob = null
+        currentResult?.let { resultStore.delete(it.resultId) }
+        currentResult = null
+    }
+
     private fun discardCurrentPhoto() {
         currentPhoto?.let(photoPreparer::discard)
         currentPhoto = null
@@ -254,9 +450,16 @@ class CastingViewModel(
 
     override fun onCleared() {
         generation += 1
+        processGeneration += 1
         prepareJob?.cancel()
         prepareJob = null
+        processJob?.cancel()
+        processJob = null
+        saveJob?.cancel()
+        saveJob = null
         discardCurrentPhoto()
+        currentResult?.let { resultStore.delete(it.resultId) }
+        currentResult = null
         pendingCamera?.let(cameraCaptureStore::delete)
         pendingCamera = null
     }
@@ -265,9 +468,20 @@ class CastingViewModel(
         fun factory(
             photoPreparer: PhotoPreparer,
             cameraCaptureStore: CameraCaptureStore,
+            effectRepository: EffectRepository,
+            localPhotoProcessor: LocalPhotoProcessor,
+            resultStore: ResultStore,
+            resultExporter: ResultExporter,
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
-                CastingViewModel(photoPreparer, cameraCaptureStore)
+                CastingViewModel(
+                    photoPreparer = photoPreparer,
+                    cameraCaptureStore = cameraCaptureStore,
+                    effectRepository = effectRepository,
+                    localPhotoProcessor = localPhotoProcessor,
+                    resultStore = resultStore,
+                    resultExporter = resultExporter,
+                )
             }
         }
     }

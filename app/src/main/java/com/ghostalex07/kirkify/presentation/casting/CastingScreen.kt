@@ -100,6 +100,17 @@ import com.ghostalex07.kirkify.domain.photo.CameraCaptureStore
 import com.ghostalex07.kirkify.domain.photo.PhotoPreparationError
 import com.ghostalex07.kirkify.domain.photo.PhotoPreparer
 import com.ghostalex07.kirkify.domain.photo.PreparedPhoto
+import com.ghostalex07.kirkify.domain.processing.EffectAvailability
+import com.ghostalex07.kirkify.domain.processing.EffectOption
+import com.ghostalex07.kirkify.domain.processing.EffectRepository
+import com.ghostalex07.kirkify.domain.processing.FaceRejectReason
+import com.ghostalex07.kirkify.domain.processing.FaceWarning
+import com.ghostalex07.kirkify.domain.processing.LocalPhotoProcessor
+import com.ghostalex07.kirkify.domain.processing.LocalProcessingError
+import com.ghostalex07.kirkify.domain.processing.PipelineStage
+import com.ghostalex07.kirkify.domain.processing.ProcessedPhoto
+import com.ghostalex07.kirkify.domain.processing.ResultExporter
+import com.ghostalex07.kirkify.domain.processing.ResultStore
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
@@ -110,9 +121,20 @@ import kotlinx.coroutines.flow.collectLatest
 fun CastingRoute(
     photoPreparer: PhotoPreparer,
     cameraCaptureStore: CameraCaptureStore,
+    effectRepository: EffectRepository,
+    localPhotoProcessor: LocalPhotoProcessor,
+    resultStore: ResultStore,
+    resultExporter: ResultExporter,
     onOpenAbout: () -> Unit,
     viewModel: CastingViewModel = viewModel(
-        factory = CastingViewModel.factory(photoPreparer, cameraCaptureStore),
+        factory = CastingViewModel.factory(
+            photoPreparer = photoPreparer,
+            cameraCaptureStore = cameraCaptureStore,
+            effectRepository = effectRepository,
+            localPhotoProcessor = localPhotoProcessor,
+            resultStore = resultStore,
+            resultExporter = resultExporter,
+        ),
     ),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -150,6 +172,9 @@ fun CastingRoute(
         onChoosePhoto = viewModel::onChoosePhoto,
         onGallery = viewModel::onGallery,
         onCamera = viewModel::onCamera,
+        onStartProcessing = viewModel::onStartProcessing,
+        onCancelProcessing = viewModel::onCancelProcessing,
+        onSaveResult = viewModel::onSaveResult,
         onOpenAbout = onOpenAbout,
     )
 }
@@ -162,6 +187,9 @@ fun CastingScreen(
     onGallery: () -> Unit,
     onCamera: () -> Unit,
     onOpenAbout: () -> Unit,
+    onStartProcessing: () -> Unit = {},
+    onCancelProcessing: () -> Unit = {},
+    onSaveResult: () -> Unit = {},
 ) {
     Scaffold(
         containerColor = Color.Transparent,
@@ -186,13 +214,25 @@ fun CastingScreen(
                 Hero()
                 Spacer(Modifier.height(36.dp))
                 EffectPicker(
+                    options = state.effectOptions,
                     selected = state.selectedEffect,
+                    testFixture = state.testFixture,
+                    message = state.effectLoadError?.let { localErrorMessage(it) } ?: state.effectMessage,
                     onEffectSelected = onEffectSelected,
                 )
                 Spacer(Modifier.height(18.dp))
-                SelectedEffectCard(effect = state.selectedEffect)
+                SelectedEffectCard(
+                    effect = state.selectedEffect,
+                    option = state.selectedOption,
+                )
                 Spacer(Modifier.height(34.dp))
-                PhotoWorkspace(state = state, onChooseAnother = onChoosePhoto)
+                PhotoWorkspace(
+                    state = state,
+                    onChooseAnother = onChoosePhoto,
+                    onStartProcessing = onStartProcessing,
+                    onCancelProcessing = onCancelProcessing,
+                    onSaveResult = onSaveResult,
+                )
                 Spacer(Modifier.height(18.dp))
                 PhotoCallToAction(
                     state = state,
@@ -201,7 +241,7 @@ fun CastingScreen(
                     onCamera = onCamera,
                 )
                 Spacer(Modifier.height(16.dp))
-                RemoteProcessingNotice()
+                LocalProcessingNotice()
                 Spacer(Modifier.height(28.dp))
                 Text(
                     text = androidx.compose.ui.res.stringResource(R.string.footer_note),
@@ -292,7 +332,7 @@ private fun Hero() {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MetaPill("13 CASTINGS", Lime)
             MetaPill("01 PHOTO", CreamDim)
-            MetaPill("REMOTE", Coral)
+            MetaPill("LOCAL", Lime)
         }
     }
 }
@@ -318,7 +358,10 @@ private fun MetaPill(label: String, accent: Color) {
 
 @Composable
 private fun EffectPicker(
+    options: List<EffectOption>,
     selected: Effect,
+    testFixture: EffectOption?,
+    message: String?,
     onEffectSelected: (Effect) -> Unit,
 ) {
     Column(Modifier.testTag("effect_picker")) {
@@ -333,6 +376,15 @@ private fun EffectPicker(
             style = MaterialTheme.typography.bodySmall,
             color = Sand,
         )
+        if (message != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = CreamDim,
+                modifier = Modifier.testTag("effect_message"),
+            )
+        }
         Spacer(Modifier.height(16.dp))
         BoxWithConstraints {
             val columns = when {
@@ -341,18 +393,18 @@ private fun EffectPicker(
                 else -> 3
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                EffectCatalog.all.chunked(columns).forEachIndexed { rowIndex, row ->
+                options.chunked(columns).forEachIndexed { rowIndex, row ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        row.forEachIndexed { colIndex, effect ->
+                        row.forEachIndexed { colIndex, option ->
                             val index = rowIndex * columns + colIndex
                             EffectTile(
-                                effect = effect,
+                                option = option,
                                 index = index,
-                                selected = effect.id == selected.id,
-                                onClick = { onEffectSelected(effect) },
+                                selected = option.isAvailable && option.effect.id == selected.id,
+                                onClick = { onEffectSelected(option.effect) },
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -363,21 +415,31 @@ private fun EffectPicker(
                 }
             }
         }
+        if (testFixture != null) {
+            Spacer(Modifier.height(14.dp))
+            TestFixtureCard(
+                option = testFixture,
+                selected = testFixture.isAvailable && testFixture.effect.id == selected.id,
+                onClick = { onEffectSelected(testFixture.effect) },
+            )
+        }
     }
 }
 
 @Composable
 private fun EffectTile(
-    effect: Effect,
+    option: EffectOption,
     index: Int,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val effect = option.effect
+    val available = option.isAvailable
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressedScale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
+        targetValue = if (pressed && available) 0.96f else 1f,
         animationSpec = tween(durationMillis = 90),
         label = "effectTilePress",
     )
@@ -387,7 +449,7 @@ private fun EffectTile(
         label = "effectTileBackground",
     )
     val contentColor by animateColorAsState(
-        targetValue = if (selected) Ink else Cream,
+        targetValue = if (selected) Ink else if (available) Cream else Cream.copy(alpha = 0.55f),
         animationSpec = tween(durationMillis = 180),
         label = "effectTileContent",
     )
@@ -397,9 +459,13 @@ private fun EffectTile(
         else -> Sand
     }
     val shape = RoundedCornerShape(20.dp)
-    val stateLabel = androidx.compose.ui.res.stringResource(
-        if (selected) R.string.effect_selected_state else R.string.effect_not_selected_state,
-    )
+    val stateLabel = if (!available) {
+        androidx.compose.ui.res.stringResource(R.string.local_pending_badge)
+    } else {
+        androidx.compose.ui.res.stringResource(
+            if (selected) R.string.effect_selected_state else R.string.effect_not_selected_state,
+        )
+    }
     val tileDescription = androidx.compose.ui.res.stringResource(
         R.string.effect_tile_description,
         effect.displayName,
@@ -413,6 +479,7 @@ private fun EffectTile(
             .graphicsLayer {
                 scaleX = pressedScale
                 scaleY = pressedScale
+                alpha = if (available) 1f else 0.6f
             }
             .then(
                 if (selected) {
@@ -435,6 +502,7 @@ private fun EffectTile(
             )
             .selectable(
                 selected = selected,
+                enabled = available,
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(
                     color = if (selected) Ink else Cream,
@@ -460,8 +528,8 @@ private fun EffectTile(
                 color = if (selected) Ink.copy(alpha = 0.62f) else Sand,
             )
             Spacer(Modifier.weight(1f))
-            if (selected) {
-                Box(
+            when {
+                selected -> Box(
                     modifier = Modifier
                         .size(18.dp)
                         .background(Ink, CircleShape),
@@ -469,8 +537,13 @@ private fun EffectTile(
                 ) {
                     CheckGlyph(color = Lime, modifier = Modifier.size(10.dp))
                 }
-            } else {
-                Box(Modifier.size(5.dp).background(accent, CircleShape))
+                !available -> Text(
+                    text = "PENDING",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp, letterSpacing = 0.5.sp),
+                    color = Sand,
+                    maxLines = 1,
+                )
+                else -> Box(Modifier.size(5.dp).background(accent, CircleShape))
             }
         }
         FaceMark(
@@ -507,11 +580,64 @@ private fun EffectTile(
 }
 
 @Composable
-private fun SelectedEffectCard(effect: Effect) {
+private fun TestFixtureCard(
+    option: EffectOption,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val available = option.isAvailable
+    val shape = RoundedCornerShape(20.dp)
+    Surface(
+        onClick = onClick,
+        enabled = available,
+        shape = shape,
+        color = if (selected) Lime else InkRaised,
+        contentColor = if (selected) Ink else Cream,
+        border = BorderStroke(
+            if (selected) 2.dp else 1.dp,
+            if (selected) Lime else Coral.copy(alpha = 0.7f),
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("effect_${option.effect.id}")
+            .semantics { stateDescription = if (available) "Selected" else "Disabled" },
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                text = "TEST-ONLY FIXTURE · NOT AN OFFICIAL EFFECT",
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.0.sp),
+                color = if (selected) Ink.copy(alpha = 0.7f) else Coral,
+                modifier = Modifier.testTag("test_fixture_badge"),
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = option.effect.displayName,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (selected) Ink else Cream,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = option.provenance ?: option.statusReason ?: "Validation fixture only",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (selected) Ink.copy(alpha = 0.72f) else CreamDim,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SelectedEffectCard(effect: Effect, option: EffectOption?) {
+    val available = option?.isAvailable == true
+    val testOnly = option?.isTestOnly == true
+    val label = when {
+        testOnly -> "TEST-ONLY FIXTURE"
+        available -> androidx.compose.ui.res.stringResource(R.string.selected_label)
+        else -> androidx.compose.ui.res.stringResource(R.string.local_pending_badge)
+    }
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = InkRaised,
-        border = BorderStroke(1.dp, Lime.copy(alpha = 0.55f)),
+        border = BorderStroke(1.dp, if (available) Lime.copy(alpha = 0.55f) else Line),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("selected_effect_card"),
@@ -523,21 +649,25 @@ private fun SelectedEffectCard(effect: Effect) {
             Box(
                 modifier = Modifier
                     .size(56.dp)
-                    .background(Lime.copy(alpha = 0.10f), RoundedCornerShape(18.dp)),
+                    .background(
+                        (if (available) Lime else Sand).copy(alpha = 0.10f),
+                        RoundedCornerShape(18.dp),
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 FaceMark(
-                    seed = EffectCatalog.all.indexOfFirst { it.id == effect.id }.coerceAtLeast(0),
-                    color = Lime,
+                    seed = if (testOnly) 0 else EffectCatalog.all.indexOfFirst { it.id == effect.id }.coerceAtLeast(0),
+                    color = if (available) Lime else Sand,
                     modifier = Modifier.size(38.dp),
                 )
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = androidx.compose.ui.res.stringResource(R.string.selected_label),
+                    text = label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Lime,
+                    color = if (testOnly) Coral else if (available) Lime else Sand,
+                    modifier = Modifier.testTag("selected_effect_status"),
                 )
                 Spacer(Modifier.height(3.dp))
                 Crossfade(
@@ -548,7 +678,7 @@ private fun SelectedEffectCard(effect: Effect) {
                     Text(
                         text = current.displayName,
                         style = MaterialTheme.typography.headlineSmall,
-                        color = Cream,
+                        color = if (available) Cream else Cream.copy(alpha = 0.65f),
                         modifier = Modifier.testTag("selected_effect_name"),
                     )
                 }
@@ -558,18 +688,38 @@ private fun SelectedEffectCard(effect: Effect) {
                     style = MaterialTheme.typography.labelSmall,
                     color = Sand,
                 )
+                if (!available || testOnly) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = option?.statusReason ?: if (testOnly) {
+                            "Validation fixture only"
+                        } else {
+                            androidx.compose.ui.res.stringResource(R.string.local_official_disabled)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CreamDim,
+                    )
+                }
             }
             Spacer(Modifier.width(10.dp))
-            Column(horizontalAlignment = Alignment.End) {
+            if (!testOnly) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "${EffectCatalog.all.indexOfFirst { it.id == effect.id } + 1}".padStart(2, '0'),
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = (if (available) Lime else Sand).copy(alpha = 0.9f),
+                    )
+                    Text(
+                        text = "/ 13",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Sand,
+                    )
+                }
+            } else {
                 Text(
-                    text = "${EffectCatalog.all.indexOfFirst { it.id == effect.id } + 1}".padStart(2, '0'),
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = Lime.copy(alpha = 0.9f),
-                )
-                Text(
-                    text = "/ 13",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Sand,
+                    text = "TEST",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Coral,
                 )
             }
         }
@@ -580,11 +730,17 @@ private fun SelectedEffectCard(effect: Effect) {
 private fun PhotoWorkspace(
     state: CastingUiState,
     onChooseAnother: () -> Unit,
+    onStartProcessing: () -> Unit,
+    onCancelProcessing: () -> Unit,
+    onSaveResult: () -> Unit,
 ) {
     val hasPickerContent = state.pickerState !is PhotoPickerState.Idle
     val hasProcessingContent = when (state.processingState) {
         is ProcessingState.PreparingImage,
         is ProcessingState.Preview,
+        is ProcessingState.LocalProcessing,
+        is ProcessingState.Completed,
+        is ProcessingState.LocalError,
         is ProcessingState.Error,
         -> true
         else -> false
@@ -623,7 +779,23 @@ private fun PhotoWorkspace(
             is ProcessingState.Preview -> PreviewCard(
                 photo = processing.photo,
                 effect = state.selectedEffect,
+                option = state.selectedOption,
+                onStartProcessing = onStartProcessing,
                 onChooseAnother = onChooseAnother,
+            )
+            is ProcessingState.LocalProcessing -> LocalProcessingCard(
+                stage = processing.stage,
+                onCancelProcessing = onCancelProcessing,
+            )
+            is ProcessingState.Completed -> ResultCard(
+                result = processing.result,
+                saveState = state.resultSaveState,
+                onSaveResult = onSaveResult,
+                onChooseAnother = onChooseAnother,
+            )
+            is ProcessingState.LocalError -> LocalErrorCard(
+                error = processing.error,
+                onRetry = onStartProcessing,
             )
             is ProcessingState.Error -> ErrorPanel(
                 title = androidx.compose.ui.res.stringResource(R.string.photo_error_title),
@@ -706,8 +878,11 @@ private fun PreparingCard(state: ProcessingState.PreparingImage) {
 private fun PreviewCard(
     photo: PreparedPhoto,
     effect: Effect,
+    option: EffectOption?,
+    onStartProcessing: () -> Unit,
     onChooseAnother: () -> Unit,
 ) {
+    val available = option?.isAvailable == true
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = InkRaised,
@@ -741,38 +916,82 @@ private fun PreviewCard(
                 color = Sand,
             )
             Spacer(Modifier.height(16.dp))
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = Cream.copy(alpha = 0.08f),
-                border = BorderStroke(1.dp, Cream.copy(alpha = 0.16f)),
-                modifier = Modifier.fillMaxWidth().testTag("process_placeholder"),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+            if (option != null && option.isAvailable) {
+                if (option.isTestOnly) {
+                    Text(
+                        text = "TEST-ONLY FIXTURE · NOT AN OFFICIAL EFFECT",
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.0.sp),
+                        color = Coral,
+                        modifier = Modifier.testTag("test_fixture_badge"),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = option.provenance ?: option.statusReason ?: "Validation fixture only",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CreamDim,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
+                Button(
+                    onClick = onStartProcessing,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Lime,
+                        contentColor = Ink,
+                    ),
+                    shape = RoundedCornerShape(18.dp),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("process_button"),
                 ) {
                     Text(
-                        text = androidx.compose.ui.res.stringResource(
-                            R.string.photo_process_placeholder,
-                            effect.displayName,
-                        ),
+                        text = if (option.isTestOnly) {
+                            "Process test fixture (validation only)"
+                        } else {
+                            androidx.compose.ui.res.stringResource(
+                                R.string.local_process_with,
+                                effect.displayName,
+                            )
+                        },
                         style = MaterialTheme.typography.titleSmall,
-                        color = Cream.copy(alpha = 0.55f),
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        text = androidx.compose.ui.res.stringResource(R.string.photo_process_phase4),
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
-                        color = Coral,
                     )
                 }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = androidx.compose.ui.res.stringResource(R.string.local_process_caption),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CreamDim,
+                )
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = Cream.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, Cream.copy(alpha = 0.16f)),
+                    modifier = Modifier.fillMaxWidth().testTag("process_disabled"),
+                ) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Text(
+                            text = androidx.compose.ui.res.stringResource(R.string.local_process_disabled_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Cream.copy(alpha = 0.75f),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = option?.statusReason
+                                ?: androidx.compose.ui.res.stringResource(R.string.local_process_disabled_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CreamDim,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = androidx.compose.ui.res.stringResource(R.string.local_official_disabled),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CreamDim,
+                )
             }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = androidx.compose.ui.res.stringResource(R.string.photo_process_caption),
-                style = MaterialTheme.typography.bodySmall,
-                color = CreamDim,
-            )
             Spacer(Modifier.height(10.dp))
             TextButton(
                 onClick = onChooseAnother,
@@ -789,13 +1008,281 @@ private fun PreviewCard(
 }
 
 @Composable
-private fun PhotoPreviewImage(photo: PreparedPhoto) {
-    var bitmap by remember(photo.localPath) { mutableStateOf<Bitmap?>(null) }
-    var failed by remember(photo.localPath) { mutableStateOf(false) }
+private fun LocalProcessingCard(
+    stage: PipelineStage,
+    onCancelProcessing: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = InkRaised,
+        border = BorderStroke(1.dp, Lime.copy(alpha = 0.4f)),
+        modifier = Modifier.fillMaxWidth().testTag("local_processing_card"),
+    ) {
+        Column(Modifier.padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(22.dp),
+                    color = Lime,
+                    trackColor = Cream.copy(alpha = 0.12f),
+                    strokeWidth = 2.5.dp,
+                )
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Text(
+                        text = androidx.compose.ui.res.stringResource(R.string.local_stage_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Cream,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = stageLabel(stage),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CreamDim,
+                        modifier = Modifier.testTag("local_stage_text"),
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            TextButton(
+                onClick = onCancelProcessing,
+                modifier = Modifier.testTag("cancel_processing_button"),
+            ) {
+                Text(
+                    text = androidx.compose.ui.res.stringResource(R.string.local_cancel),
+                    color = Coral,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+        }
+    }
+}
 
-    LaunchedEffect(photo.localPath) {
+@Composable
+private fun stageLabel(stage: PipelineStage): String = when (stage) {
+    PipelineStage.LoadingAssets -> androidx.compose.ui.res.stringResource(R.string.local_stage_loading_assets)
+    PipelineStage.Detecting -> androidx.compose.ui.res.stringResource(R.string.local_stage_detecting)
+    is PipelineStage.SwappingFace -> androidx.compose.ui.res.stringResource(
+        R.string.local_stage_swapping,
+        stage.index,
+        stage.total,
+    )
+    is PipelineStage.BlendingFace -> androidx.compose.ui.res.stringResource(
+        R.string.local_stage_blending,
+        stage.index,
+        stage.total,
+    )
+    PipelineStage.Saving -> androidx.compose.ui.res.stringResource(R.string.local_stage_saving)
+}
+
+@Composable
+private fun ResultCard(
+    result: ProcessedPhoto,
+    saveState: ResultSaveState,
+    onSaveResult: () -> Unit,
+    onChooseAnother: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = InkRaised,
+        border = BorderStroke(1.dp, Lime.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth().testTag("local_result_card"),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                text = androidx.compose.ui.res.stringResource(R.string.local_result_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = Lime,
+            )
+            if (result.isTestOnly) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "TEST-ONLY FIXTURE · NOT AN OFFICIAL EFFECT",
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.0.sp),
+                    color = Coral,
+                    modifier = Modifier.testTag("result_test_fixture_badge"),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            LocalFilePreviewImage(
+                path = result.localPath,
+                widthPx = result.width,
+                heightPx = result.height,
+                contentDescription = androidx.compose.ui.res.stringResource(
+                    R.string.local_result_preview_description,
+                ),
+                containerTag = "result_preview",
+                imageTag = "result_preview_image",
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "${result.width} × ${result.height} · ${result.effectId}",
+                style = MaterialTheme.typography.labelMedium,
+                color = Cream,
+                modifier = Modifier.testTag("result_meta"),
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = androidx.compose.ui.res.stringResource(
+                    R.string.local_result_counts,
+                    result.facesDetected,
+                    result.facesSwapped,
+                    result.facesRejected,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = CreamDim,
+                modifier = Modifier.testTag("result_counts"),
+            )
+            if (result.rejectionReasons.isNotEmpty()) {
+                val labels = ArrayList<String>()
+                for (reason in result.rejectionReasons.distinct()) {
+                    labels.add(rejectionLabel(reason))
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = androidx.compose.ui.res.stringResource(R.string.local_result_rejected_reasons) +
+                        ": " + labels.joinToString(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CreamDim,
+                )
+            }
+            if (result.warnings.isNotEmpty()) {
+                val labels = ArrayList<String>()
+                for (warning in result.warnings.distinct()) {
+                    labels.add(warningLabel(warning))
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = labels.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Sand,
+                    modifier = Modifier.testTag("result_warnings"),
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = androidx.compose.ui.res.stringResource(R.string.local_result_review_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = CreamDim,
+            )
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = onSaveResult,
+                enabled = saveState !is ResultSaveState.Saving && saveState !is ResultSaveState.Saved,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Lime,
+                    contentColor = Ink,
+                    disabledContainerColor = Lime.copy(alpha = 0.35f),
+                    disabledContentColor = Ink.copy(alpha = 0.6f),
+                ),
+                shape = RoundedCornerShape(18.dp),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .testTag("save_result_button"),
+            ) {
+                Text(
+                    text = when (saveState) {
+                        is ResultSaveState.Saving -> androidx.compose.ui.res.stringResource(R.string.local_saving)
+                        is ResultSaveState.Saved -> androidx.compose.ui.res.stringResource(R.string.local_saved)
+                        else -> androidx.compose.ui.res.stringResource(R.string.local_save_result)
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+            when (saveState) {
+                is ResultSaveState.Saved -> {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = saveState.location,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Lime,
+                        modifier = Modifier.testTag("result_save_status"),
+                    )
+                }
+                is ResultSaveState.Failed -> {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = localErrorMessage(saveState.error),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Coral,
+                        modifier = Modifier.testTag("result_save_error"),
+                    )
+                }
+                else -> Unit
+            }
+            Spacer(Modifier.height(8.dp))
+            TextButton(
+                onClick = onChooseAnother,
+                modifier = Modifier.testTag("choose_another_button"),
+            ) {
+                Text(
+                    text = androidx.compose.ui.res.stringResource(R.string.choose_another),
+                    color = Lime,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LocalErrorCard(
+    error: LocalProcessingError,
+    onRetry: () -> Unit,
+) {
+    Column {
+        ErrorPanel(
+            title = androidx.compose.ui.res.stringResource(R.string.local_error_title),
+            message = localErrorMessage(error),
+            tag = "local_error",
+            retryable = false,
+        )
+        if (localErrorIsRetryable(error)) {
+            Spacer(Modifier.height(6.dp))
+            TextButton(
+                onClick = onRetry,
+                modifier = Modifier.testTag("retry_processing_button"),
+            ) {
+                Text(
+                    text = androidx.compose.ui.res.stringResource(R.string.local_retry),
+                    color = Lime,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhotoPreviewImage(photo: PreparedPhoto) {
+    LocalFilePreviewImage(
+        path = photo.localPath,
+        widthPx = photo.widthPx,
+        heightPx = photo.heightPx,
+        contentDescription = androidx.compose.ui.res.stringResource(
+            R.string.photo_preview_content_description,
+        ),
+        containerTag = "photo_preview",
+        imageTag = "photo_preview_image",
+    )
+}
+
+@Composable
+private fun LocalFilePreviewImage(
+    path: String,
+    widthPx: Int,
+    heightPx: Int,
+    contentDescription: String,
+    containerTag: String,
+    imageTag: String,
+) {
+    var bitmap by remember(path) { mutableStateOf<Bitmap?>(null) }
+    var failed by remember(path) { mutableStateOf(false) }
+
+    LaunchedEffect(path) {
         val decoded = withContext(Dispatchers.Default) {
-            PhotoPreviewDecoder.decode(photo.localPath)
+            PhotoPreviewDecoder.decode(path)
         }
         if (!isActive) {
             decoded?.recycle()
@@ -805,20 +1292,20 @@ private fun PhotoPreviewImage(photo: PreparedPhoto) {
         failed = decoded == null
     }
 
-    DisposableEffect(photo.localPath) {
+    DisposableEffect(path) {
         onDispose {
             bitmap?.recycle()
             bitmap = null
         }
     }
 
-    val ratio = if (photo.heightPx > 0) {
-        photo.widthPx.toFloat() / photo.heightPx.toFloat()
+    val ratio = if (heightPx > 0) {
+        widthPx.toFloat() / heightPx.toFloat()
     } else {
         1f
     }
     BoxWithConstraints(
-        modifier = Modifier.fillMaxWidth().testTag("photo_preview"),
+        modifier = Modifier.fillMaxWidth().testTag(containerTag),
     ) {
         val maxHeight = 380.dp
         val displayWidth = minOf(maxWidth, maxHeight * ratio)
@@ -829,15 +1316,13 @@ private fun PhotoPreviewImage(photo: PreparedPhoto) {
                 val imageBitmap = remember(current) { current.asImageBitmap() }
                 Image(
                     bitmap = imageBitmap,
-                    contentDescription = androidx.compose.ui.res.stringResource(
-                        R.string.photo_preview_content_description,
-                    ),
+                    contentDescription = contentDescription,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .width(displayWidth)
                         .height(displayHeight)
                         .clip(RoundedCornerShape(18.dp))
-                        .testTag("photo_preview_image"),
+                        .testTag(imageTag),
                 )
             } else {
                 Box(
@@ -948,6 +1433,73 @@ private fun preparationErrorMessage(error: PhotoPreparationError): String =
         },
     )
 
+@Composable
+private fun localErrorMessage(error: LocalProcessingError): String =
+    androidx.compose.ui.res.stringResource(
+        when (error) {
+            LocalProcessingError.ModelNotConfigured -> R.string.local_error_model_not_configured
+            is LocalProcessingError.ModelMissing -> R.string.local_error_model_missing
+            is LocalProcessingError.ModelUnreadable,
+            is LocalProcessingError.ModelSizeMismatch,
+            is LocalProcessingError.ModelIntegrityMismatch,
+            -> R.string.local_error_model_integrity
+            is LocalProcessingError.InsufficientStorage,
+            is LocalProcessingError.StorageFailure,
+            -> R.string.local_error_storage
+            is LocalProcessingError.ResultMissing -> R.string.local_error_result_missing
+            is LocalProcessingError.RuntimeInitializationFailed,
+            is LocalProcessingError.ModelLoadFailed,
+            -> R.string.local_error_runtime
+            LocalProcessingError.SessionClosed -> R.string.local_error_session_closed
+            is LocalProcessingError.InvalidManifest -> R.string.local_error_invalid_manifest
+            is LocalProcessingError.InvalidInput -> R.string.local_error_invalid_input
+            LocalProcessingError.EffectUnavailable -> R.string.local_error_effect_unavailable
+            LocalProcessingError.NoFacesDetected -> R.string.local_error_no_faces
+            is LocalProcessingError.NoUsableFace -> R.string.local_error_no_usable_face
+            is LocalProcessingError.DetectorFailed -> R.string.local_error_detector
+            is LocalProcessingError.AlignmentFailed -> R.string.local_error_alignment
+            is LocalProcessingError.InferenceFailed -> R.string.local_error_inference
+            LocalProcessingError.OutOfMemory -> R.string.local_error_oom
+            is LocalProcessingError.ProcessingFailed -> R.string.local_error_processing_failed
+        },
+    )
+
+private fun localErrorIsRetryable(error: LocalProcessingError): Boolean = when (error) {
+    is LocalProcessingError.InsufficientStorage,
+    is LocalProcessingError.StorageFailure,
+    is LocalProcessingError.DetectorFailed,
+    is LocalProcessingError.AlignmentFailed,
+    is LocalProcessingError.InferenceFailed,
+    is LocalProcessingError.ProcessingFailed,
+    -> true
+    else -> false
+}
+
+@Composable
+private fun rejectionLabel(reason: FaceRejectReason): String =
+    androidx.compose.ui.res.stringResource(
+        when (reason) {
+            FaceRejectReason.STRONG_PROFILE -> R.string.face_reject_strong_profile
+            FaceRejectReason.FACE_TOO_SMALL -> R.string.face_reject_too_small
+            FaceRejectReason.BORDER_CROP -> R.string.face_reject_border
+            FaceRejectReason.DEGENERATE_ALIGNMENT -> R.string.face_reject_degenerate
+            FaceRejectReason.ALIGNMENT_FAILED -> R.string.face_reject_alignment
+            FaceRejectReason.INFERENCE_FAILED -> R.string.face_reject_inference
+            FaceRejectReason.BLEND_FAILED -> R.string.face_reject_blend
+        },
+    )
+
+@Composable
+private fun warningLabel(warning: FaceWarning): String =
+    androidx.compose.ui.res.stringResource(
+        when (warning) {
+            FaceWarning.MODERATE_YAW -> R.string.face_warning_moderate_yaw
+            FaceWarning.SMALL_FACE_OR_LOW_RESOLUTION -> R.string.face_warning_small
+            FaceWarning.BORDER_CROP -> R.string.face_warning_border
+            FaceWarning.MANUAL_REVIEW_RECOMMENDED -> R.string.face_warning_manual_review
+        },
+    )
+
 private fun formatBytes(bytes: Long): String {
     val mib = 1024.0 * 1024.0
     return if (bytes >= mib.toLong()) {
@@ -964,8 +1516,12 @@ private fun PhotoCallToAction(
     onGallery: () -> Unit,
     onCamera: () -> Unit,
 ) {
-    val busy = state.pickerState is PhotoPickerState.Awaiting
-    val hasPreview = state.processingState is ProcessingState.Preview
+    val busy = state.pickerState is PhotoPickerState.Awaiting ||
+        state.processingState is ProcessingState.LocalProcessing
+    val hasPreview = state.processingState is ProcessingState.Preview ||
+        state.processingState is ProcessingState.Completed ||
+        state.processingState is ProcessingState.LocalProcessing ||
+        state.processingState is ProcessingState.LocalError
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = Cream,
@@ -1103,14 +1659,14 @@ private fun SourceCard(
 }
 
 @Composable
-private fun RemoteProcessingNotice() {
+private fun LocalProcessingNotice() {
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = InkRaised,
         border = BorderStroke(1.dp, Line),
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("remote_notice"),
+            .testTag("local_notice"),
     ) {
         Row(
             Modifier
@@ -1121,7 +1677,7 @@ private fun RemoteProcessingNotice() {
                 Modifier
                     .width(3.dp)
                     .fillMaxHeight()
-                    .background(Coral),
+                    .background(Lime),
             )
             Row(
                 modifier = Modifier.padding(16.dp),
@@ -1130,21 +1686,21 @@ private fun RemoteProcessingNotice() {
                 Box(
                     modifier = Modifier
                         .size(34.dp)
-                        .background(Coral.copy(alpha = 0.12f), CircleShape),
+                        .background(Lime.copy(alpha = 0.12f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    InfoGlyph(color = Coral, modifier = Modifier.size(18.dp))
+                    InfoGlyph(color = Lime, modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = androidx.compose.ui.res.stringResource(R.string.remote_notice_title),
+                        text = androidx.compose.ui.res.stringResource(R.string.local_notice_title),
                         style = MaterialTheme.typography.titleSmall,
                         color = Cream,
                     )
                     Spacer(Modifier.height(5.dp))
                     Text(
-                        text = androidx.compose.ui.res.stringResource(R.string.remote_notice_body),
+                        text = androidx.compose.ui.res.stringResource(R.string.local_notice_body),
                         style = MaterialTheme.typography.bodySmall,
                         color = CreamDim,
                     )

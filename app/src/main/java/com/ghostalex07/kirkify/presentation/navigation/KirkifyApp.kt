@@ -28,6 +28,10 @@ fun KirkifyApp(container: AppContainer) {
             CastingRoute(
                 photoPreparer = container.photoPreparer,
                 cameraCaptureStore = container.cameraCaptureStore,
+                effectRepository = container.effectRepository,
+                localPhotoProcessor = container.localPhotoProcessor,
+                resultStore = container.resultStore,
+                resultExporter = container.resultExporter,
                 onOpenAbout = {
                     if (navController.currentDestination?.route != KirkifyRoutes.About) {
                         navController.navigate(KirkifyRoutes.About)

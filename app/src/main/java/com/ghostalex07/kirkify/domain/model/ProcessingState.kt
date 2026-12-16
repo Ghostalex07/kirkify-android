@@ -2,6 +2,9 @@ package com.ghostalex07.kirkify.domain.model
 
 import com.ghostalex07.kirkify.domain.photo.PreparedPhoto
 import com.ghostalex07.kirkify.domain.photo.PhotoPreparationError
+import com.ghostalex07.kirkify.domain.processing.LocalProcessingError
+import com.ghostalex07.kirkify.domain.processing.PipelineStage
+import com.ghostalex07.kirkify.domain.processing.ProcessedPhoto
 
 /**
  * Domain-level photo metadata. Phase 3 populates it with the prepared JPEG's
@@ -35,6 +38,12 @@ sealed interface ProcessingState {
     data class Processing(val startedAtEpochMillis: Long?) : ProcessingState
 
     data class Result(val resultId: ResultId) : ProcessingState
+
+    data class LocalProcessing(val stage: PipelineStage) : ProcessingState
+
+    data class Completed(val result: ProcessedPhoto) : ProcessingState
+
+    data class LocalError(val error: LocalProcessingError) : ProcessingState
 
     data class Error(
         val message: String,

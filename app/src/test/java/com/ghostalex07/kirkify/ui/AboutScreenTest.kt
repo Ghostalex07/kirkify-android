@@ -42,17 +42,17 @@ class AboutScreenTest {
     fun aboutShowsIdentityAndVersion() {
         setContent()
         compose.onNodeWithTag("about_headline").assertExists()
-        compose.onNodeWithText("Remote glamour", substring = true).assertExists()
+        compose.onNodeWithText("Local studio", substring = true).assertExists()
         compose.onNodeWithText("0.1.0 (1)").assertExists()
     }
 
     @Test
     fun aboutExplainsRemoteProcessingAndPrivacy() {
         setContent()
-        compose.onNodeWithText("How processing will work").performScrollTo().assertExists()
+        compose.onNodeWithText("How local processing works").performScrollTo().assertExists()
         compose.onNodeWithText("Privacy, for now").performScrollTo().assertExists()
-        compose.onNodeWithText("retention", substring = true).assertExists()
-        compose.onNodeWithText("not final", substring = true).assertExists()
+        compose.onNodeWithText("Selected photos are decoded and prepared", substring = true).assertExists()
+        compose.onNodeWithText("INTERNET", substring = true).assertExists()
     }
 
     @Test
@@ -62,6 +62,7 @@ class AboutScreenTest {
         compose.onNodeWithText("Bricolage Grotesque", substring = true).assertExists()
         compose.onNodeWithText("Apache License 2.0", substring = true).assertExists()
         compose.onNodeWithText("No third-party portraits", substring = true).assertExists()
+        compose.onNodeWithText("ONNX Runtime Android 1.28.0", substring = true).assertExists()
     }
 
     @Test

@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import java.security.MessageDigest
 
 plugins {
@@ -64,7 +65,132 @@ val copyPrivateGhostModel = if (ghostModelFile != null) {
         into(outputDir)
     }
 } else {
-    tasks.register("copyPrivateGhostModel")
+    tasks.register<Delete>("copyPrivateGhostModel") {
+        delete(File(privateModelAssetsDir, "private-models"))
+    }
+}
+
+// Phase 5.3 private offline bundle (models + effect manifest/embeddings + notices).
+// The directory is outside version control and supplied only for local private builds.
+val privateBundlePathProperty: String? = providers.gradleProperty("kirkifyPrivateBundleDir")
+    .orElse(providers.environmentVariable("KIRKIFY_PRIVATE_BUNDLE_DIR"))
+    .orNull
+    ?.trim()
+val privateBundleDir: File? = privateBundlePathProperty
+    ?.takeIf { it.isNotEmpty() }
+    ?.let { path ->
+        val dir = rootProject.file(path)
+        if (!dir.isDirectory) {
+            throw GradleException("kirkifyPrivateBundleDir/KIRKIFY_PRIVATE_BUNDLE_DIR is not a directory: $path")
+        }
+        dir
+    }
+val computeSha256: (File) -> String = { file ->
+    val digest = MessageDigest.getInstance("SHA-256")
+    val buffer = ByteArray(1 shl 20)
+    file.inputStream().use { input ->
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            if (read > 0) digest.update(buffer, 0, read)
+        }
+    }
+    digest.digest().joinToString("") { "%02x".format(it) }
+}
+val privateBundleMetadata: Pair<String, String> = if (privateBundleDir != null) {
+    val manifestFile = File(privateBundleDir, "bundle-manifest.json")
+    if (!manifestFile.isFile) {
+        throw GradleException("Private bundle is missing bundle-manifest.json")
+    }
+    val root = try {
+        JsonSlurper().parse(manifestFile) as? Map<*, *>
+    } catch (error: Exception) {
+        throw GradleException("Private bundle manifest is not valid JSON: ${error.message}")
+    } ?: throw GradleException("Private bundle manifest root must be an object")
+    val schema = (root["schemaVersion"] as? Number)?.toInt()
+    if (schema != 1) throw GradleException("Private bundle manifest schemaVersion must be 1")
+    val version = (root["bundleVersion"] as? String)?.trim().orEmpty()
+    if (!version.matches(Regex("[A-Za-z0-9._-]{1,128}"))) {
+        throw GradleException("Private bundle manifest bundleVersion is invalid")
+    }
+    val files = root["files"] as? List<*>
+        ?: throw GradleException("Private bundle manifest files array is missing")
+    if (files.isEmpty()) throw GradleException("Private bundle manifest files array is empty")
+    val declaredPaths = linkedSetOf<String>()
+    val declaredKeys = linkedSetOf<String>()
+    var sawGhost = false
+    var sawDetector = false
+    var sawEffectManifest = false
+    var sawEffectEmbeddings = false
+    val knownKinds = setOf(
+        "ghost_model", "detector_model", "effect_manifest", "effect_embeddings", "test_image", "notice",
+    )
+    for (rawEntry in files) {
+        val entry = rawEntry as? Map<*, *>
+            ?: throw GradleException("Private bundle file entry is not an object")
+        val kind = (entry["kind"] as? String)?.trim().orEmpty()
+        if (kind !in knownKinds) throw GradleException("Unsupported private bundle kind: $kind")
+        if (kind == "ghost_model") sawGhost = true
+        if (kind == "detector_model") sawDetector = true
+        if (kind == "effect_manifest") sawEffectManifest = true
+        if (kind == "effect_embeddings") sawEffectEmbeddings = true
+        val path = (entry["path"] as? String)?.trim().orEmpty()
+        if (path.isEmpty() || path.startsWith("/") || path.contains('\\') ||
+            path.split('/').any { it.isEmpty() || it == "." || it == ".." || it.contains(':') }
+        ) {
+            throw GradleException("Unsafe private bundle path: $path")
+        }
+        if (!declaredPaths.add(path)) throw GradleException("Duplicate private bundle path: $path")
+        val key = (entry["key"] as? String)?.trim().orEmpty().ifEmpty { path }
+        if (!declaredKeys.add(key)) throw GradleException("Duplicate private bundle key: $key")
+        val file = File(privateBundleDir, path)
+        if (!file.isFile) throw GradleException("Private bundle file missing: $path")
+        val expectedSize = (entry["sizeBytes"] as? Number)?.toLong()
+            ?: throw GradleException("Private bundle entry missing sizeBytes: $path")
+        if (file.length() != expectedSize) {
+            throw GradleException("Private bundle size mismatch for $path: ${file.length()} != $expectedSize")
+        }
+        val expectedSha = (entry["sha256"] as? String)?.trim()?.lowercase().orEmpty()
+        if (!expectedSha.matches(Regex("[0-9a-f]{64}"))) {
+            throw GradleException("Private bundle entry has invalid sha256: $path")
+        }
+        val actualSha = computeSha256(file)
+        if (actualSha != expectedSha) {
+            throw GradleException("Private bundle SHA-256 mismatch for $path")
+        }
+    }
+    if (!sawGhost || !sawDetector) {
+        throw GradleException("Private bundle must include ghost_model and detector_model")
+    }
+    if (sawEffectManifest != sawEffectEmbeddings) {
+        throw GradleException("Private bundle effect_manifest and effect_embeddings must be paired")
+    }
+    val actualPaths = linkedSetOf<String>()
+    privateBundleDir.walkTopDown().forEach { file ->
+        if (file.isFile && file != manifestFile) {
+            actualPaths += file.relativeTo(privateBundleDir).invariantSeparatorsPath
+        }
+    }
+    val undeclared = actualPaths - declaredPaths
+    if (undeclared.isNotEmpty()) {
+        throw GradleException("Private bundle contains undeclared files: $undeclared")
+    }
+    version to computeSha256(manifestFile)
+} else {
+    "" to ""
+}
+val privateBundleVersion: String = privateBundleMetadata.first
+val privateBundleManifestSha256: String = privateBundleMetadata.second
+val privateBundleAssetsDir = layout.buildDirectory.dir("generated/privateBundleAssets").get().asFile
+val stagePrivateBundleTask = if (privateBundleDir != null) {
+    tasks.register<Sync>("stagePrivateBundle") {
+        from(privateBundleDir)
+        into(File(privateBundleAssetsDir, "private-bundle"))
+    }
+} else {
+    tasks.register<Delete>("stagePrivateBundle") {
+        delete(privateBundleAssetsDir)
+    }
 }
 
 android {
@@ -91,10 +217,14 @@ android {
         buildConfigField("boolean", "GHOST_MODEL_BUNDLED", (ghostModelFile != null).toString())
         buildConfigField("String", "GHOST_MODEL_SHA256", "\"$ghostModelSha256\"")
         buildConfigField("long", "GHOST_MODEL_SIZE", "${ghostModelSizeBytes}L")
+        buildConfigField("boolean", "PRIVATE_BUNDLE_BUNDLED", (privateBundleDir != null).toString())
+        buildConfigField("String", "PRIVATE_BUNDLE_VERSION", "\"$privateBundleVersion\"")
+        buildConfigField("String", "PRIVATE_BUNDLE_MANIFEST_SHA256", "\"$privateBundleManifestSha256\"")
     }
 
     sourceSets {
         getByName("main").assets.srcDir(privateModelAssetsDir)
+        getByName("main").assets.srcDir(privateBundleAssetsDir)
     }
 
     buildFeatures {
@@ -170,7 +300,7 @@ kotlin {
 val privateModelCopyTask = copyPrivateGhostModel
 tasks.configureEach {
     if (name.contains("Assets") && (name.startsWith("merge") || name.startsWith("package"))) {
-        dependsOn(privateModelCopyTask)
+        dependsOn(privateModelCopyTask, stagePrivateBundleTask)
     }
 }
 
