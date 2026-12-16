@@ -189,11 +189,11 @@ No APK was published (no GitHub release/public artifact); both APKs/bundles rema
 ## M. Commits, push, CI and worktree
 
 - Coherent local commits on `main`:
-  - `Remove legacy backend and network layer` — production code, manifest/resources, Gradle/catalog, tests and docs cleanup removing HTTP/backend stack and updating assertions/strings.
-  - `Document Phase 5.3.3 legacy backend removal` — new Phase 5.3.3 report, README/architecture/building/NOTICE/backend-contract historical notes.
-  - Verification note commit records final commit hashes and CI runs (this document updated after verification).
-- Pushed to `origin/main`; GitHub Actions Android CI passes on the pushed source/docs (exact run IDs and status recorded in the final verification note/report). CI remains weight-free with no private bundle/models/APKs/network requirement.
-- Android worktree clean after final commit; emulator stopped via `adb emu kill`; no qemu/VirtualBox processes left.
+  - `184b995` — `Remove legacy backend and network layer` (38 files changed: deleted legacy network/server/remote/repository/domain/test files and network-security configs, updated manifest/build/catalog/DI/About/strings/ProcessingState/local comments and tests).
+  - `75fcb3d` — `Document Phase 5.3.3 legacy backend removal` (6 files: new Phase 5.3.3 report, README, NOTICE, architecture/building updates, historical backend-contract note).
+- Pushed `main` `363c31e..75fcb3d` (`75fcb3d2ae38605e9065217b88e9653b2e99304e`) to `origin`.
+- **CI run `49812239908` — SUCCESS** (Android CI `Test, lint and build`, job `153472059318`, 6m43s, head `75fcb3d`): Gradle validation, unit tests, lint, assemble debug, assemble unsigned release, upload weight-free debug APK all succeeded; CI had no private bundle/models/APKs and remained weight-free/offline.
+- Local checks before push: 168 JVM tests / 0 failures; lint 0 errors (7 warnings); clean weight-free debug/release/androidTest builds verified with no private entries; all 23 instrumented tests OK on KVM-accelerated API 36 emulator offline with validation bundle; final rebuilt private beta APK `85a6b84b…` installed/launched offline with only Kirk enabled/no network permission. A later docs-only verification commit records these results and is verified by its own CI run; emulator stopped; Android worktree clean at final commit; original web repo untouched/clean.
 
 ---
 
