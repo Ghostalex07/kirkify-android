@@ -2,60 +2,65 @@
 
 Kirkify for Android is a native Android app built with Kotlin, Jetpack Compose
 and Material 3. It presents 13 original effects in a warm dark studio interface
-and is architected for integration with an independent Kirkify backend: remote
-processing is planned, and the project is being delivered in phases.
+and is fully local/offline: photos are prepared and processed on-device with
+private ONNX models, with no network permission or remote backend/client code.
 
-**Status: Phase 5.3.2 — full-model Charlie Kirk private beta validated on a
-KVM-accelerated API 36 x86_64 emulator (single/7-face/strong-profile/cancel/
-errors/export/offline/stability pass; actual Android JPEG visual QA accepted
-for private beta; physical POCO validation NOT performed).**
+**Status: Phase 5.3.3 — legacy backend/HTTP layer removed and private Charlie
+Kirk beta hardened for fully local offline operation (no network permissions;
+accelerated-emulator full-model regression passed; physical POCO validation
+NOT performed).**
 The 13-effect catalog supports private resources per effect: the clean private
 beta bundle enables **only Kirk** (`available_private`, 3 Charlie Kirk
 embeddings generated locally from existing web-repo sources with the validated
 SCRFD/ArcFace pipeline), while the other 12 official effects stay
 `pending_resources`/disabled and no test-only fixture/test images are included.
 A separate validation bundle adds authorized test images for local testing.
-Phase 5.3.2 ran the real Android pipeline end-to-end with real GHOST/SCRFD
-models and Charlie Kirk embeddings on the accelerated emulator under airplane
-mode: single face 960×1200 (cold ~2.9 s), 7-face group (~4.7 s), strong-profile
-rejection, cancellation/typed errors/no-leak checks, MediaStore export hash
-match, repeated-run stability/cleanup (3 warm runs ~1.1–1.2 s; PSS plateau
-~994–1020 MB observed max on emulator), and actual Android-generated JPEG
-visual QA (accepted with minor mouth-softness/beard-shadow observations).
-All 23 available instrumented tests ran OK on the validation build (19 passed +
-4 JUnit-assumption skips: 3 fixture-only + 1 legacy synthetic-model); 220 JVM
-tests pass; lint 0 errors. The private beta APK is unchanged from Phase 5.3.1
-(debug-signed, outside Git under `~/models/kirkify/`, **not published**, SHA-256
-`5a8dee44…`) and was installed/launched offline on the accelerated emulator.
+Phase 5.3.3 removed the unused Phase 2 legacy backend stack (OkHttp/HTTP client,
+ServerConfig, remote upload/health repositories, remote domain models, About
+backend-status block, network security config, `INTERNET` permission, and
+backend build fields) while preserving the complete local pipeline, photo flow,
+private-bundle staging and tests. The rebuilt private beta APK has no network
+permission and was installed/launched offline on the KVM-accelerated API 36
+x86_64 emulator; the previous Phase 5.3.1 beta APK is preserved unchanged
+outside Git as a rollback artifact. Full-model Charlie Kirk regression on the
+accelerated emulator passed all available instrumented tests (23 OK: 19 passed
++ 4 JUnit-assumption skips), including single-face deterministic JPEG SHA
+match, 7-face group, strong-profile rejection, cancellation/typed errors,
+repeated-run stability/cleanup, MediaStore export and airplane-mode execution;
+168 JVM tests pass (22 suites, 0 failures) and lint has 0 errors (7 warnings).
 Physical POCO F7 Pro validation was not available/required and is **NOT
 performed**; prior Phase 5.2.4/5.2.5 POCO measurements are reference only. No
-new dependencies (no Hilt/Room/WorkManager/OpenCV), no HTTP removal (deferred
-to R7), no permission changes and no private models/photos/embeddings/APKs
-committed or published. Clean default/CI builds remain weight-free (debug
-~78.7 MB; unsigned release ~30.3 MB).
+new dependencies; no other effects enabled; no private models/photos/
+embeddings/APKs committed or published. Clean default/CI builds remain
+weight-free (debug ~77.8 MB; unsigned release ~30.3 MB).
 Phase 5.3 implemented/validated the local pipeline with a private test fixture
 on an API 36 x86_64 emulator under airplane mode; Phase 5.3.1 prepared the
-Charlie Kirk-only private beta bundles and UI/tests; Phases 4/4.1/4.2/5.2.1
-were research/documentation only; 5.2.2A validated GHOST ArcFace compatibility;
-5.2.2B validated alignment/blending/multi-face on authorized assets; 5.2.3
-documented production readiness; 5.2.4/5.2.5 benchmarked GHOST/SCRFD on the
-physical POCO via an isolated harness/diagnostic APK; 5.2.6 closed the final
-architecture/private-use decision record (R1 SCRFD conditional/owner licence
-decision; R2 quality thresholds pending calibration; R3/R8 portrait/effect
-rights pending owner; R4 pure-Kotlin architecture; R5 private offline bundle;
-R6 POCO reference only; R7 HTTP removal plan; R8 shared 13-EffectSpec
-strategy). Phase 5.1/5.1.1 added the isolated ONNX Runtime Android 1.28.0 +
-GHOST PoC foundation and acquired the private `ghost_1_256.onnx` outside Git.
-Nothing is uploaded or downloaded by the local pipeline; **no weights, photos
-or embeddings are bundled in the public repository or CI**, and private
-model/test resources remain outside Git at `~/models/kirkify/`.
+Charlie Kirk-only private beta bundles and UI/tests; Phase 5.3.2 completed
+full-model accelerated-emulator validation and actual Android JPEG visual QA;
+Phases 4/4.1/4.2/5.2.1 were research/documentation only; 5.2.2A validated
+GHOST ArcFace compatibility; 5.2.2B validated alignment/blending/multi-face on
+authorized assets; 5.2.3 documented production readiness; 5.2.4/5.2.5
+benchmarked GHOST/SCRFD on the physical POCO via an isolated harness/diagnostic
+APK; 5.2.6 closed the final architecture/private-use decision record (R1
+SCRFD conditional/owner licence decision; R2 quality thresholds pending
+calibration; R3/R8 portrait/effect rights pending owner; R4 pure-Kotlin
+architecture; R5 private offline bundle; R6 POCO reference only; R7 HTTP
+removal plan; R8 shared 13-EffectSpec strategy). Phase 5.1/5.1.1 added the
+isolated ONNX Runtime Android 1.28.0 + GHOST PoC foundation and acquired the
+private `ghost_1_256.onnx` outside Git. Nothing is uploaded or downloaded by
+the local pipeline; **no weights, photos or embeddings are bundled in the
+public repository or CI**, and private model/test resources remain outside Git
+at `~/models/kirkify/`.
 
 Phase 1 delivered the effect catalog, selection, navigation, About/Privacy
-screen, theming and build pipeline. Phase 2 added the HTTP layer ready for an
-independent backend. Phase 3 adds the complete local photo flow: system photo
+screen, theming and build pipeline. Phase 2 added a legacy HTTP layer (removed
+in Phase 5.3.3). Phase 3 adds the complete local photo flow: system photo
 picker, system camera capture, orientation-corrected decoding, HEIC/HEIF
 conversion where the platform supports it, bounded downscaling, strict 10 MiB
 JPEG preparation, a real preview and "choose another photo". **Nothing is
+uploaded in this phase** — there is no `POST /api/upload` call, no progress, no
+result. The upload/process control is visibly a Phase 4 placeholder and does
+nothing.
 uploaded in this phase** — there is no `POST /api/upload` call, no progress, no
 result. The upload/process control is visibly a Phase 4 placeholder and does
 nothing.
@@ -66,8 +71,8 @@ nothing.
   `netanyahu`, `vegeta777`, `vinicius`, `yamal`, `rosalia`, `elonmusk`,
   `rubius`, `listo`) in a visual contact sheet, with clear selection and
   accessible radio semantics.
-- Home/Casting and About/Privacy with Navigation Compose, back handling and the
-  honest "not configured" backend status.
+- Home/Casting and About/Privacy with Navigation Compose, back handling and a
+  fully local privacy/local-processing About screen with no backend-status UI.
 - **Gallery** via the Android system photo picker (`PickVisualMedia`) — no
   storage permission, no file-path assumptions; user cancellation keeps the
   current photo.
@@ -98,19 +103,19 @@ nothing.
   can never overwrite a newer selection.
 - Custom Material 3 theme, Bricolage Grotesque typography, adaptive + monochrome
   launcher icon, Android 12+ splash, edge-to-edge layout.
-- 220 JVM tests including photo pipeline, EXIF, HEIC fixture, compression limit,
-  cancellation, temp cleanup, MockWebServer HTTP tests, ViewModel concurrency,
-  Robolectric Compose UI tests, local pipeline/private-bundle tests and
-  navigation; local pipeline/UI instrumented suites run with a private bundle
-  on an API 36 emulator; lint clean; debug and unsigned release builds pass
-  locally and remain weight-free.
+- 168 JVM tests including photo pipeline, EXIF, HEIC fixture, compression limit,
+  cancellation, temp cleanup, ViewModel concurrency, Robolectric Compose UI
+  tests, local pipeline/private-bundle tests and navigation; local pipeline/UI
+  instrumented suites run with a private bundle on an accelerated API 36
+  emulator; lint clean; debug and unsigned release builds pass locally and
+  remain weight-free.
 
 ## Phase 5.1 local inference PoC (not wired into UI)
 
 - **ONNX Runtime Android 1.28.0** (MIT) added; intentionally pinned instead of
   1.32 because 1.29+ AARs add network permissions/provider and default-on
-  telemetry. Merged manifests have no ONNX permissions/provider; no telemetry
-  code is present. Existing Phase 2 `INTERNET`/HTTP layer remains unchanged.
+  telemetry. Merged manifests have no network permissions/provider; no
+  telemetry code is present.
 - **Private model stays outside Git:** local build property
   `kirkifyGhostModelPath` or env `KIRKIFY_GHOST_MODEL_PATH` points to the
   owner's `ghost_1_256.onnx`. Gradle computes its size/SHA-256 and stages it
@@ -131,11 +136,11 @@ nothing.
 ## Not in this phase
 
 Production 13-effect resources/authorized portraits or final 27 embeddings,
-physical POCO full-pipeline validation (device unavailable), HTTP removal
-(Phase 2 stack deliberately retained for a later cleanup), public/private APK
+physical POCO full-pipeline validation (device unavailable), public/private APK
 publication, history/accounts/analytics. See `docs/PHASE3-REPORT.md`,
-`docs/PHASE5.1-ONNX-GHOST-POC.md` and
-`docs/PHASE5.3-LOCAL-ANDROID-PIPELINE.md` for boundaries.
+`docs/PHASE5.1-ONNX-GHOST-POC.md`,
+`docs/PHASE5.3-LOCAL-ANDROID-PIPELINE.md` and
+`docs/PHASE5.3.3-LEGACY-BACKEND-REMOVAL.md` for boundaries.
 
 ## Requirements
 
@@ -150,13 +155,12 @@ publication, history/accounts/analytics. See `docs/PHASE3-REPORT.md`,
 ```
 
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
-Full instructions, backend configuration and signing notes live in
-[docs/building.md](docs/building.md).
+Full instructions and signing notes live in [docs/building.md](docs/building.md).
 
 ## Documentation
 
-- [docs/architecture.md](docs/architecture.md) — structure, HTTP layer, photo pipeline, state model, seams
-- [docs/backend-contract.md](docs/backend-contract.md) — verified backend contract vs proposals
+- [docs/architecture.md](docs/architecture.md) — local architecture, photo pipeline, state model, private bundle and test layers
+- [docs/backend-contract.md](docs/backend-contract.md) — historical Phase 2 contract for the original web backend (Android HTTP layer removed in Phase 5.3.3)
 - [docs/building.md](docs/building.md) — build, test, emulator checks, CI, signing
 - [docs/PHASE3-REPORT.md](docs/PHASE3-REPORT.md) — Phase 3 work and verification
 - [docs/PHASE4-FEASIBILITY-REPORT.md](docs/PHASE4-FEASIBILITY-REPORT.md) — Phase 4 feasibility research
@@ -174,23 +178,21 @@ Full instructions, backend configuration and signing notes live in
 - [docs/PHASE5.3-LOCAL-ANDROID-PIPELINE.md](docs/PHASE5.3-LOCAL-ANDROID-PIPELINE.md) — Phase 5.3 local Android pipeline implementation, private bundle/UI integration and JVM/emulator validation (physical POCO blocked; official effects disabled pending resources)
 - [docs/PHASE5.3.1-CHARLIE-KIRK-BETA-PREPARATION.md](docs/PHASE5.3.1-CHARLIE-KIRK-BETA-PREPARATION.md) — Phase 5.3.1 first private Charlie Kirk beta preparation: sources/embeddings, private bundles, visual QA, emulator validation, APK metadata, HTTP deferral and limitations (physical POCO blocked/not performed)
 - [docs/PHASE5.3.2-FULL-MODEL-BETA-VALIDATION.md](docs/PHASE5.3.2-FULL-MODEL-BETA-VALIDATION.md) — Phase 5.3.2 full-model Charlie Kirk beta validation on KVM-accelerated emulator: KVM diagnosis, single/7-face/strong-profile/cancel/error/export/offline/stability tests, actual Android JPEG visual QA, performance/PSS and limitations (physical POCO not performed)
+- [docs/PHASE5.3.3-LEGACY-BACKEND-REMOVAL.md](docs/PHASE5.3.3-LEGACY-BACKEND-REMOVAL.md) — Phase 5.3.3 legacy HTTP/backend removal, manifest/dependency audit, fully local offline hardening, full-model regression and new private beta APK metadata (physical POCO not performed)
 - [docs/PHASE2-REPORT.md](docs/PHASE2-REPORT.md) — Phase 2 HTTP layer (historical)
 - [docs/PHASE1-REPORT.md](docs/PHASE1-REPORT.md) — Phase 1 foundation (historical)
 - [docs/decisions/](docs/decisions/) — ADRs for the main choices
 - [docs/PHASE0-REPORT.md](docs/PHASE0-REPORT.md) — original audit (historical)
 
-## Backend
+## Offline processing and permissions
 
-Processing is planned to run remotely on an independent HTTPS backend. This
-repository contains no hosting-provider configuration, no deployment tokens and
-**no Fly.io dependency, URL or tooling**. Release builds deliberately ship with
-an empty base URL, which the typed `ServerConfig` reports as unconfigured until
-an independent backend is supplied at build time with
-`-PkirkifyServerUrl=https://...`. The app cannot send photos while unconfigured.
-
-The Phase 2 HTTP layer and `docs/backend-contract.md` remain in place as seams;
-Phase 3 does not call them. The backend accepts JPEG/PNG/WebP (not HEIC), which
-is why the local preparer always outputs a stripped, sized JPEG ≤ 10 MiB.
+The app has no network permission, no network-security config, no HTTP client
+or backend URL configuration. The unused Phase 2 legacy backend layer (OkHttp,
+`ServerConfig`, upload/health repositories and remote UI copy) was removed in
+Phase 5.3.3; `docs/backend-contract.md` is retained only as historical context
+for the separate web project. Local processing uses the private bundle staged
+from outside Git; the local preparer always outputs a stripped, sized JPEG
+≤ 10 MiB. No network access is needed or requested.
 
 ## Credits and asset rights
 
@@ -198,8 +200,9 @@ is why the local preparer always outputs a stripped, sized JPEG ≤ 10 MiB.
   by Mathieu Triay, SIL Open Font License 1.1. The license ships at
   `app/src/main/assets/licenses/OFL-BricolageGrotesque.txt`.
 - Framework: Kotlin, Jetpack Compose, AndroidX and Material 3 (Apache 2.0).
-- HTTP/JSON: OkHttp and Okio (Apache 2.0), kotlinx.serialization (Apache 2.0);
-  MockWebServer is test-only (Apache 2.0). AndroidX ExifInterface (Apache 2.0).
+- Test-only JSON parser: kotlinx.serialization JSON (Apache 2.0) for the
+  alignment-golden JVM fixture; no production HTTP/JSON stack is included.
+  AndroidX ExifInterface (Apache 2.0).
 - ONNX Runtime Android 1.28.0 (MIT, Microsoft Corporation) for the isolated
   Phase 5.1 PoC; no model weights are redistributed. See [NOTICE.md](NOTICE.md).
 - Test fixtures are generated for this project: synthetic images, a tiny

@@ -1,13 +1,13 @@
 # Architecture
 
 Kirkify is a single-module Android app. Phase 1 built the Compose UI, catalog
-and state seams; Phase 2 added the HTTP/backend communication layer behind
-domain interfaces; Phase 3 added the local photo selection, camera capture,
-preparation and preview flow. Phase 4/4.1/4.2 were research-only. Phase 5.1
-adds an **isolated** ONNX Runtime Android 1.28.0 + private GHOST model
-integrity/load/metadata/inference foundation under `core/inference`; it is not
-wired to the UI, ViewModel or HTTP layer. The UI never calls the network: no
-upload request is made; the Phase 4 placeholder remains unchanged.
+and state seams; Phase 3 added the local photo selection, camera capture,
+preparation and preview flow; Phase 5.3 added the fully local ONNX Runtime
+face pipeline and private-bundle UI. Phase 5.3.3 removed the unused Phase 2
+HTTP/backend layer so the app is fully offline with no network permission or
+network client code. Phase 4/4.1/4.2 were research-only and Phase 5.1 added
+the isolated ONNX Runtime Android 1.28.0 + private GHOST model foundation that
+now supports the local pipeline.
 
 ## Runtime shape
 
@@ -17,14 +17,15 @@ MainActivity
       └─ KirkifyApp (Navigation Compose)
           ├─ CastingRoute
           │    ├─ ActivityResult launchers: PickVisualMedia + TakePicture
-          │    ├─ CastingViewModel ── PhotoPreparer / CameraCaptureStore
-          │    └─ CastingScreen (contact sheet, effect card, photo workspace, CTA)
-          └─ AboutRoute ── ServerConfig (typed, from BuildConfig)
+          │    ├─ CastingViewModel ── PhotoPreparer / CameraCaptureStore / local pipeline
+          │    └─ CastingScreen (contact sheet, effect card, photo workspace, progress/result)
+          └─ AboutRoute (local privacy/credits copy; no backend status)
 
 KirkifyApplication
-  └─ DefaultAppContainer (manual DI)
-      ├─ ServerConfig
-      ├─ OkHttpClient (one shared client, lazy) → Upload/Health repositories (Phase 2, unused by UI)
+  └─ DefaultAppContainer (manual DI, no network client)
+      ├─ PrivateBundleModelRepository / LocalInferenceRuntime
+      ├─ PrivateEffectRepository + DefaultLocalPhotoProcessor
+      ├─ AndroidResultStore + AndroidResultExporter
       ├─ AndroidPhotoPreparer (source store + PhotoPreparerConfig)
       └─ AndroidCameraCaptureStore (FileProvider URI + cache cleanup)
 ```
@@ -46,31 +47,32 @@ KirkifyApplication
 com.ghostalex07.kirkify
 ├─ core/
 │  ├─ designsystem/   Color, Type, Theme, StudioBackground, custom Canvas glyphs
-│  ├─ inference/      Phase 5.1 isolated ONNX/ GHOST PoC: Sha256, GhostModelSpec/Store/Preparation,
-│  │                  GhostMetadata, OnnxRuntimeHost, GhostOnnxEngine (not UI-wired)
-│  ├─ network/        HttpClientFactory, NetworkTimeouts, Call.awaitResponse, safe logger
-│  ├─ server/         ServerEnvironment, ServerEndpoint, ServerConfig validation
-│  └─ di/             AppContainer (manual DI)
+│  ├─ face/           FaceGeometry, InsightFaceAlignmentEngine, FaceMaskBuilder,
+│  │                  RgbLab, LandmarkFaceBlendEngine, QualityPolicyEvaluator
+│  ├─ inference/      LocalInferenceRuntime, FaceEngines, ScrfdModel, Sha256,
+│  │                  PrivateBundleRepository, GhostModelSpec/Store/Preparation,
+│  │                  GhostMetadata, OnnxRuntimeHost, GhostOnnxEngine
+│  ├─ processing/     DefaultLocalPhotoProcessor
+│  └─ di/             AppContainer (manual DI, no network wiring)
 ├─ domain/
-│  ├─ model/          Effect, EffectCatalog, PhotoDraft, PhotoUpload, ResultId,
-│  │                  ProcessingState, UploadError, UploadResult, BackendStatus
+│  ├─ model/          Effect, EffectCatalog, PhotoDraft, ResultId, ProcessingState
 │  ├─ photo/          PhotoPreparer/PreparedPhoto/PhotoPreparationError,
 │  │                  CameraCaptureStore/CameraCaptureTarget/PhotoSelectionError
-│  └─ repository/     UploadRepository, UploadOutcome, BackendStatusRepository
+│  └─ processing/     LocalProcessing contracts/data/errors/interfaces
 ├─ data/
-│  ├─ remote/         KirkifyApi, HttpExchange, KirkifyJson, dto/, mapper/
-│  ├─ repository/     HttpUploadRepository, HttpBackendStatusRepository, unconfigured stubs
-│  └─ photo/          AndroidPhotoPreparer, PhotoPreparerConfig, ImageFormatDetector,
-│                     AndroidCameraCaptureStore, PhotoSourceStore/Android impl,
-│                     PhotoPreviewDecoder
+│  ├─ photo/          AndroidPhotoPreparer, PhotoPreparerConfig, ImageFormatDetector,
+│  │                  AndroidCameraCaptureStore, PhotoSourceStore/Android impl,
+│  │                  PhotoPreviewDecoder
+│  └─ processing/     PrivateEffectRepository, AndroidLocalImageCodec,
+│                     AndroidResultStore, AndroidResultExporter
 └─ presentation/
    ├─ casting/        CastingScreen, CastingRoute, CastingViewModel
-   ├─ about/          AboutRoute (privacy, credits, backend status)
+   ├─ about/          AboutRoute (local privacy/credits copy)
    └─ navigation/     KirkifyApp + route constants
 ```
 
-Domain types carry no OkHttp, kotlinx.serialization or Android Bitmap types.
-DTOs are `internal`; preview decoding happens only in the presentation helper.
+Domain types carry no Android Bitmap or transport types. Preview decoding
+happens only in the presentation helper.
 
 ## Effect catalog
 
@@ -82,7 +84,7 @@ vinicius, yamal, rosalia, elonmusk, rubius, listo
 ```
 
 Labels may be human-friendly; IDs never drift. `CastingViewModel` and
-`HttpUploadRepository` canonicalise through `EffectCatalog.find`. Tile artwork
+`PrivateEffectRepository` canonicalise through `EffectCatalog`. Tile artwork
 is original procedural `FaceMark` drawing (`ADR-0002`).
 
 ## Photo selection flow (Phase 3)
@@ -136,7 +138,7 @@ runs on an injected IO dispatcher and is independent of Compose.
 - **Resize:** longest side ≤ **2560 px**, aspect ratio preserved, never
   upscaled, small images unchanged. Rationale in `ADR-0013`.
 - **HEIC/HEIF:** platform `BitmapFactory` decode on API 28+ where supported;
-  API < 28 or decode failure → `HeicConversionFailed`, never sent to backend.
+  API < 28 or decode failure → `HeicConversionFailed` typed error.
 - **Output:** always JPEG; transparent images flattened onto white; quality
   ladder `90…60`; if still > 10 MiB, scale by 0.8 to a 1024 px floor (max 8
   rounds); final actual file length re-checked before atomic rename. Impossible
@@ -153,8 +155,9 @@ runs on an injected IO dispatcher and is independent of Compose.
 - **Dependency:** `com.microsoft.onnxruntime:onnxruntime-android:1.28.0` (MIT,
   pinned for no telemetry/permissions/provider; 1.29+ adds default 1DS telemetry
   and network permissions). Debug ABI filters `arm64-v8a` + `x86_64` (emulator);
-  release `arm64-v8a` only. Merged manifests keep only pre-existing app
-  `INTERNET` and AndroidX receiver permissions; no ONNX provider/permission.
+  release `arm64-v8a` only. Merged manifests request no network permission and
+  only the AndroidX internal dynamic receiver permission; no ONNX
+  provider/permission.
 - **Private model configuration:** optional local Gradle property
   `kirkifyGhostModelPath` or env `KIRKIFY_GHOST_MODEL_PATH` points to the
   owner's `ghost_1_256.onnx`. The path is not stored in versioned code; Gradle
@@ -191,33 +194,19 @@ luminance-only LAB correction, ROI inverse warp and alpha composite; pixels outs
 `AndroidResultExporter` (API 29+ MediaStore `Pictures/Kirkify` without permission; <29 app-specific Pictures).
 Private bundle: local Gradle property `kirkifyPrivateBundleDir`/env `KIRKIFY_PRIVATE_BUNDLE_DIR` validates an external private
 manifest (schema/version/file sizes/SHA-256) and stages only into ignored `build/generated/privateBundleAssets/private-bundle`;
-default/CI tasks delete stale private staging and BuildConfig `PRIVATE_BUNDLE_BUNDLED=false`. HTTP layer is retained unchanged
-for a later cleanup phase and is not invoked by the local pipeline.
+default/CI tasks delete stale private staging and BuildConfig `PRIVATE_BUNDLE_BUNDLED=false`.
 
-## HTTP layer (Phase 2, retained as seam)
+## Legacy backend layer removed (Phase 5.3.3)
 
-```
-UploadRepository.upload(photo, effect)
-  └─ HttpUploadRepository
-       ├─ config check (ServerConfig) + local validation + catalog check
-       ├─ KirkifyApi.upload ── OkHttpClient (timeouts, UA/log interceptors)
-       └─ UploadResponseMapper ── UploadOutcome.Success / Failure(UploadError)
-```
-
-- Shared `OkHttpClient` (`HttpClientFactory`): connect 10 s, write 30 s,
-  read 75 s, call 90 s; redirects and retries disabled; no cache/cookies/auth;
-  `User-Agent: Kirkify-Android/<version>`; debug-only safe logging (method,
-  path, status, duration, request id; never headers/bodies/filenames).
-- `Call.awaitResponse()` bridges OkHttp async calls to coroutine cancellation.
-- DTOs in `data/remote/dto`: verified upload/error/health shapes, unknown keys
-  ignored, body read capped at 64 KiB (`peekBody`).
-- `UploadError` vocabulary in `domain/model/UploadError.kt`; raw backend
-  messages and exceptions never reach UI. Full mapping and contract are in
-  `ADR-0008`/`ADR-0009` and `docs/backend-contract.md`.
-- **Neither Phase 3 nor Phase 5.3 invokes these repositories.** The local
-  pipeline is completely separate; no `/api/upload` or `/healthz` call is made
-  by the photo/local-processing flow. The legacy seam remains until the later
-  R7 cleanup phase.
+The unused Phase 2 HTTP layer (`core/network`, `core/server/ServerConfig`,
+`data/remote`, upload/health repositories, `UploadRepository`/`UploadError`/
+`UploadResult`/`BackendStatus`/`PhotoUpload`, remote `ProcessingState` members,
+About backend-status copy, network-security config, `INTERNET` permission,
+OkHttp/MockWebServer dependencies and backend build fields) was removed after
+audit confirmed no local runtime dependency. `docs/backend-contract.md` and
+ADRs 0003/0008/0009/0010/0011 remain historical references only. The app now
+has no network code or network permission; only test-only
+`kotlinx.serialization.json` remains as a JVM golden-fixture parser.
 
 ## UI state model
 
@@ -232,11 +221,6 @@ UploadRepository.upload(photo, effect)
 | `Completed(ProcessedPhoto)` | yes | Local result ready for preview/save |
 | `LocalError(LocalProcessingError)` | yes | Typed local pipeline failure |
 | `Error(message, retryable, preparationError)` | yes (local) | Photo preparation failure |
-| `Uploading` | no (retained seam) | Phase 2/4 legacy HTTP seam, not invoked |
-| `Processing` | no (retained seam) | Phase 2/4 legacy HTTP seam, not invoked |
-| `Result` | no (retained seam) | Phase 2/4 legacy HTTP seam, not invoked |
-| `Offline` | no (retained seam) | Legacy HTTP seam, not invoked |
-| `BackendUnavailable` | no (retained seam) | Legacy HTTP seam, not invoked |
 
 `PhotoPickerState` (Phase 3 UI state): `Idle`, `Awaiting(source)`,
 `Cancelled(source)`, `Failed(source, PhotoSelectionError)`. `PhotoSelectionError`:
@@ -259,59 +243,53 @@ UploadRepository.upload(photo, effect)
   prepared orphans and asks the user to reselect; a stale camera result is
   ignored/cancelled. See `ADR-0014`.
 
-## Server configuration
+## Network configuration
 
-Unchanged from Phase 2 (`ADR-0010`): `DEVELOPMENT`, `TESTING`, `PRODUCTION`;
-debug `http://10.0.2.2:3000/`; release `SERVER_BASE_URL=""` (unconfigured) with
-optional `-PkirkifyServerUrl=https://...`; production requires HTTPS; no
-credentials/query/fragment; unknown env fails closed. About shows the honest
-unconfigured state; no production URL is invented.
+None. Phase 5.3.3 removed all backend URL/build configuration, network
+security config and HTTP client code; no `SERVER_*` BuildConfig fields or
+`-PkirkifyServerUrl` property exist. The About screen reports local-only
+processing and privacy without a backend status block.
 
 ## Security and privacy posture
 
-- Manifest requests only `INTERNET` (+ AndroidX internal dynamic receiver
-  permission); no CAMERA, storage, media, location, microphone, contacts or
-  notification permission. A `<queries>` entry only resolves the camera intent.
+- Manifest requests no network permission; the only packaged permission entry
+  is AndroidX's internal `${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`
+  (not a network permission). No CAMERA, storage, media, location, microphone,
+  contacts or notification permission. A `<queries>` entry only resolves the
+  camera intent.
 - System photo picker and camera intent; no broad storage access; camera capture
   only in app-private cache via non-exported FileProvider.
-- Release network security config denies cleartext, system CAs only; debug
-  cleartext only for localhost/127.0.0.1/10.0.2.2.
+- No network-security config is bundled; no cleartext/network resources exist.
 - `allowBackup="false"` plus backup/data-extraction rules exclude app data.
-- No analytics, ads, accounts or crash SDK; no HTTP requests in Phase 3.
+- No analytics, ads, accounts or crash SDK; no network/HTTP code or requests.
 - Photo source names/paths/URIs/bytes and EXIF are never logged or surfaced;
-  prepared output is a metadata-stripped JPEG. About copy updated to describe
-  local preparation and permissions accurately.
+  prepared output is a metadata-stripped JPEG. About copy describes local
+  preparation and permissions accurately.
 
-## Seams for later phases
+## Current seams / extension points
 
-| Seam | Location | Status / phase |
+| Area | Location | Status |
 |---|---|---|
 | Gallery/camera selection | `CastingRoute` launchers + `PhotoPickerState` | implemented Phase 3 |
 | Photo decode/EXIF/HEIC/resize/JPEG | `AndroidPhotoPreparer` | implemented Phase 3 |
-| Prepared file for upload | `PreparedPhoto.localPath` + `PhotoDraft` | Phase 4 reads bytes into `PhotoUpload` |
-| Upload transport / outcome | `UploadRepository`, `HttpUploadRepository` | Phase 2, not UI-wired |
-| Health probe | `BackendStatusRepository` | Phase 2, not UI-wired |
-| Upload/progress/cancel/result states | `ProcessingState`, `CastingViewModel` | Phase 4 |
-| Result download/cache/save/share | `ResultId` / future repository | Phase 5 |
-
-Phase 4 should convert `PreparedPhoto` into `PhotoUpload` (read the prepared
-JPEG with the verified size/type), drive `ProcessingState.Uploading/Processing/
-Result/Error`, add progress/cancel UI, and map `UploadError` strings. Transport
-types must stay out of presentation.
+| Private model/effect bundle | `PrivateBundleRepository`, `PrivateEffectRepository` | implemented Phase 5.3 |
+| Local face pipeline | `DefaultLocalPhotoProcessor` + core/face/inference | implemented/validated Phase 5.3–5.3.2 |
+| Result preview/save | `AndroidResultStore`, `AndroidResultExporter`, Casting result UI | implemented Phase 5.3 |
+| Legacy backend/HTTP | removed | removed Phase 5.3.3 |
 
 ## Testing layers
 
 | Layer | Tests |
 |---|---|
-| Domain/config | catalog IDs; ServerConfig policies; effect/state invariants |
+| Domain/config | catalog IDs; effect/state invariants |
 | Photo preparer (JVM Robolectric) | JPEG/PNG/WebP, alpha flatten, corrupt/empty/unsupported, inaccessible URI, all EXIF orientations + GPS stripping, downscale/aspect/no-upscale, dimension caps, tight 10 MiB ladder, impossible limit, HEIC fixture, cancellation, temp cleanup/discard/orphans |
 | Photo integration (JVM Robolectric) | FileProvider content URI end-to-end through ContentResolver, missing URI, abandoned camera capture cleanup, outside-directory delete refusal |
 | Preview decoder | bounded decode/downscale, no upscale, missing/corrupt returns null |
-| HTTP layer | DTO/mapper tests, MockWebServer multipart/status/timeout/cancel tests |
-| ViewModel | initial/cleanup, gallery/camera launch events, cancel, selection/preparation errors, replacement discards, generation race with slow old prepare, camera target deletion |
-| Compose UI | 13 effects, selection, preparing, real-image preview, Phase 4 placeholder, awaiting/cancelled/selection/preparation errors, touch targets |
-| Manifest/NSC | version/label, INTERNET-only permissions, FileProvider flags, backup, adaptive icon, debug cleartext domains, no ONNX extra permissions/telemetry provider |
+| Local pipeline (JVM + emulator) | SCRFD math, alignment golden geometry, mask/ROI/LAB blend, processor happy/multi-face/reject/cancel/OOM, private bundle/effect validation, ResultStore/exporter, full-model Charlie Kirk beta instrumentation |
+| ViewModel | initial/cleanup, gallery/camera launch events, cancel, selection/preparation errors, replacement discards, generation race with slow old prepare, camera target deletion, local processing/save states |
+| Compose UI | 13 effects, selection, preparing, real-image preview, local progress/cancel/result/save, About local-only copy, awaiting/cancelled/selection/preparation errors |
+| Manifest | version/label, no network permission, FileProvider flags, backup, adaptive icon, no network-security config, no ONNX extra permissions/telemetry provider |
 | ONNX/GHOST PoC (JVM) | SHA-256 vectors/streaming, model spec/path validation, private store missing/corrupt/truncated/size/hash/space/atomic/temp cleanup/stream close, metadata input validation, missing bundled asset |
 | ONNX/GHOST PoC (device emulator) | runtime init/version/CPU provider, missing-model blocked error, no telemetry provider/extra permission, model-dependent GHOST metadata/inference test skipped unless private model bundled |
 | Navigation | Home ↔ About, system back, choose-photo never fakes processing |
-| Device (emulator API 36) | App smoke, real HEIC→JPEG via ContentResolver, JPEG FileProvider round trip, camera intent + photo picker availability |
+| Device (emulator API 36) | App smoke, real HEIC→JPEG via ContentResolver, JPEG FileProvider round trip, camera intent + photo picker availability, local UI availability and full-model Charlie Kirk pipeline/export/stability with private validation bundle |

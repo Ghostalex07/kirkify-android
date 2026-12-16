@@ -12,12 +12,10 @@ The full license text ships in
 Kotlin — Apache License 2.0
 Jetpack Compose, AndroidX, Material 3 — Apache License 2.0
 Gradle — Apache License 2.0
-OkHttp and Okio — Apache License 2.0 (HTTP client and I/O)
-kotlinx.serialization — Apache License 2.0 (JSON DTOs)
+kotlinx.serialization JSON — Apache License 2.0 (test-only golden-fixture parser)
 AndroidX ExifInterface — Apache License 2.0 (EXIF orientation/metadata)
 ONNX Runtime Android 1.28.0 — MIT License (Microsoft Corporation); no model
 weights are distributed with the public repository or CI
-MockWebServer (mockwebserver3) — Apache License 2.0 (test-only)
 Robolectric — Apache License 2.0 (test-only)
 JUnit — Eclipse Public License 1.0 (test-only).
 

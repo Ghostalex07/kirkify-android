@@ -1,10 +1,15 @@
-# Backend contract: verified vs proposed
+# Backend contract: verified vs proposed (historical)
+
+> **Historical Phase 2 reference.** The Android app no longer contains any HTTP
+> client, backend configuration, upload/health repository or network permission;
+> the legacy backend layer was removed in Phase 5.3.3. This document is kept
+> only as context for the separate web project and must not be read as a
+> current Android runtime dependency.
 
 Audited read-only on 2026-12-15 from `/home/vaca/proyectos/kirkify.me-main`
 (Express 5.3, multer 2.5, package version 1.2.0). Paths below are relative to
-that repository. This file is the source of truth for the Android HTTP layer;
-anything under **Proposed** is not implemented by the backend and is not assumed
-by the app.
+that repository. This file describes the web backend contract; anything under
+**Proposed** is not implemented by the backend and is not assumed by the app.
 
 ## Verified: upload endpoint
 

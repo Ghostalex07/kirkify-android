@@ -10,17 +10,14 @@ Verified on 2026-12-15:
 | Gradle wrapper | 9.9.4 |
 | Android Gradle Plugin | 9.5.3 |
 | Kotlin / KGP | 2.5.0 (AGP built-in Kotlin) |
-| Kotlin serialization plugin | 2.5.0 |
 | Compose compiler plugin | 2.5.0 |
 | compileSdk | 37.2 (minor API level 2) |
 | targetSdk | 37 |
 | minSdk | 26 |
 | Build tools | 37.0.0 |
-| OkHttp | 5.5.1 |
-| kotlinx.serialization JSON | 1.13.0 |
+| kotlinx.serialization JSON | 1.13.0 (test-only golden-fixture parser) |
 | AndroidX ExifInterface | 1.4.2 |
 | ONNX Runtime Android | 1.28.0 (MIT; pinned telemetry-free release for Phase 5.1) |
-| MockWebServer (`mockwebserver3-junit4`) | 5.5.1 (test only) |
 | Robolectric | 4.18.1 (test only) |
 | Android SDK | `/home/vaca/Android/Sdk` (override with `ANDROID_HOME`) |
 
@@ -148,13 +145,8 @@ The JVM suite needs no emulator, device or backend server. It covers:
   geometry, mask/ROI/LAB blending invariants, processor happy/multi-face/
   reject/cancel/OOM, private manifest/extraction/corruption/space, effect
   manifest/availability/validation, atomic ResultStore and UI states;
-- `ServerConfig` validation (HTTPS, loopback-only cleartext, credentials/query/
-  fragment rejection, environments, normalization);
-- DTO/mapper tests for verified success, error and health JSON, malformed
-  responses and every mapped HTTP status;
-- MockWebServer repository tests for multipart format, headers, 415/422/429/503
-  mapping, malformed bodies, timeouts, refused connections, coroutine
-  cancellation, unconfigured builds and local size/MIME/effect guards;
+- no backend or HTTP client/server configuration exists; local processing and
+  tests require no server or network;
 - PhotoPreparer tests (Robolectric native graphics): JPEG/PNG/WebP, alpha
   flattening, corrupt/empty/unsupported, inaccessible URI, all EXIF orientations
   + GPS stripping, 2560 px downscale without upscaling, aspect ratio, dimension
@@ -163,18 +155,17 @@ The JVM suite needs no emulator, device or backend server. It covers:
 - Photo integration tests: FileProvider content URI end-to-end through
   ContentResolver, missing content URI, abandoned camera cleanup, delete outside
   cache refusal; preview decoder bounded decode tests;
-- Robolectric manifest (FileProvider flags), launcher icon and debug
-  network-security-config tests;
-- Robolectric Compose UI tests for 13 effects, preparing/preview/Phase-4
-  placeholder, awaiting/cancelled/error states, Home/About and navigation;
+- Robolectric manifest tests (no network permission, no network-security config,
+  FileProvider flags, launcher icon, no ONNX extra permissions/telemetry);
+- Robolectric Compose UI tests for 13 effects, preparing/preview/local
+  processing result/progress/cancel, awaiting/cancelled/error states, Home/About
+  local-only privacy copy and navigation;
 - Phase 5.1 ONNX/GHOST PoC JVM tests: SHA-256, model spec/path validation,
   private model store missing/corrupt/truncated/size/hash/space/atomic/temp
   cleanup/stream close, metadata input validation, missing bundled asset, no
   ONNX extra permissions/telemetry provider.
 
-Compose tests run on the JVM with Robolectric native graphics. The release
-network-security XML is a release-only resource and is verified by inspecting
-the assembled release APK (see below), not by the debug unit test.
+Compose tests run on the JVM with Robolectric native graphics.
 
 ### Device/emulator tests
 
@@ -233,84 +224,34 @@ Never commit the `.jks`, passwords, `keystore.properties` or CI signing secrets.
 - Inputs: JPEG, PNG, WebP, HEIC/HEIF (API 28+ where platform decoder supports
   it). Output: metadata-stripped JPEG, max side 2560 px, transparent areas on
   white, ≤ 10 MiB actual file size.
-- The photo flow is local only and **never calls the network** in this phase.
-  The Phase 2 HTTP repositories remain unwired from presentation; no
-  `POST /api/upload` exists in the UI. See `docs/backend-contract.md`.
+- The photo and processing flow is fully local only. The Phase 2 legacy HTTP
+  layer was removed in Phase 5.3.3; there is no HTTP client, backend config or
+  network permission. `docs/backend-contract.md` is historical context only.
 - Temp files live only under app-private `cacheDir/prepared/` and
   `cacheDir/camera_captures/`; camera capture uses a non-exported FileProvider
   (`${applicationId}.fileprovider`) with a cache-path grant.
 
-## Backend configuration
+## Offline/network hardening
 
-`ServerConfig` is typed and provider-neutral. Build-time values in
-`app/build.gradle.kts`:
+Phase 5.3.3 removed the legacy HTTP/backend stack, backend build fields,
+`network_security_config` resources, `INTERNET` permission and About backend
+status UI. There is no `SERVER_*` BuildConfig field or `-PkirkifyServerUrl`
+Gradle property. The app requests no network permission (only AndroidX's
+internal dynamic-receiver permission remains in the merged manifest).
 
-```kotlin
-// debug
-buildConfigField("String", "SERVER_ENVIRONMENT", "\"development\"")
-buildConfigField("String", "SERVER_BASE_URL", "\"http://10.0.2.2:3000/\"")
-
-// release
-buildConfigField("String", "SERVER_ENVIRONMENT", "\"production\"")
-buildConfigField("String", "SERVER_BASE_URL", releaseServerUrlLiteral)
-```
-
-Release ships **unconfigured** by default (`kirkifyServerUrl` is absent, so
-`SERVER_BASE_URL=""`). No production host is committed and no absence of a URL
-blocks building or tests. To connect an independent HTTPS backend at build
-time without editing tracked files:
+Inspect the built APKs after building:
 
 ```bash
-./gradlew :app:assembleRelease -PkirkifyServerUrl=https://api.example.invalid/
+"$ANDROID_HOME/build-tools/37.0.0/aapt2" dump permissions \
+  app/build/outputs/apk/release/app-release-unsigned.apk
+"$ANDROID_HOME/build-tools/37.0.0/aapt2" dump permissions \
+  app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The value is not a secret, but it is still validated again at runtime by
-`ServerConfig`; production requires HTTPS and rejects credentials, query
-strings and fragments. An invalid value is reported as "Configuration rejected"
-in About rather than crashing. Never put tokens or API keys in `BuildConfig` or
-Gradle properties; the app does not have authentication credentials.
-
-The debug build points at `http://10.0.2.2:3000/`, the Android emulator's alias
-for a server on the developer machine. From a physical device use `adb reverse`
-or an HTTPS deployment instead of editing the default. There is no Fly.io
-configuration, URL, token or tooling in this repository.
-
-### Calling a local backend
-
-Phase 2 implements the HTTP layer and repository tests but **does not wire
-photo selection or uploads into the UI** (Phase 3/4). To try it manually at the
-repository-test level, run the MockWebServer suite; no Python worker or ML
-models are needed:
-
-```bash
-./gradlew :app:testDebugUnitTest --tests '*HttpUploadRepositoryTest*'
-```
-
-If the original Express service is run separately on the host at port 3000, the
-debug emulator build is configured for it, but Phase 2's UI still truthfully
-reports that photo selection is coming later. The verified contract (multipart
-`image`, optional `effect`, `outputPath`, status mapping) is in
-[docs/backend-contract.md](docs/backend-contract.md).
-
-### Network policy
-
-- Release: `cleartextTrafficPermitted="false"`, system trust anchors only.
-- Debug overlay: cleartext allowed only for `localhost`, `127.0.0.1` and
-  `10.0.2.2`; every other host still requires HTTPS.
-- HTTP client: connect 10 s, write 30 s, read 75 s, call 90 s; redirects and
-  automatic retries disabled; no cookies or authentication; response reads
-  capped at 64 KiB.
-- Debug logging prints only method, path, status, duration and request ID; it
-  never logs headers, bodies, filenames or exception text. Release has no HTTP
-  logging.
-
-Inspect the release APK after building:
-
-```bash
-"$ANDROID_HOME/build-tools/37.0.0/aapt2" dump resources \
-  app/build/outputs/apk/release/app-release-unsigned.apk | grep -A2 network_security_config
-# then dump the listed res/<id>.xml with `aapt2 dump xmltree --file ...`
-```
+Expected: no `android.permission.INTERNET` / `ACCESS_NETWORK_STATE`, no
+`networkSecurityConfig` attribute and no `network_security_config` resource.
+The optional private validation/beta build stages the external bundle only into
+ignored build directories; final private APKs remain outside Git.
 
 ## CI
 
@@ -320,9 +261,8 @@ dispatch:
 1. checkout, Gradle wrapper validation;
 2. Temurin JDK 21 and Android SDK 37.2/build-tools 37.0.0;
 3. `./gradlew --version`, `./gradlew projects`;
-4. unit tests (including MockWebServer HTTP tests), lint, debug assembly,
-   unsigned release assembly;
+4. unit tests, lint, debug assembly, unsigned release assembly;
 5. upload `kirkify-debug-apk` artifact (14-day retention).
 
-There are no deployment steps, secrets, hosting-provider dependencies or real
-backend calls in CI.
+CI builds are weight-free and offline: no private models/bundles, no backend
+server/URL and no network access are required.
