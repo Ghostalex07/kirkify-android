@@ -5,35 +5,42 @@ and Material 3. It presents 13 original effects in a warm dark studio interface
 and is architected for integration with an independent Kirkify backend: remote
 processing is planned, and the project is being delivered in phases.
 
-**Status: Phase 5.3 — local Android face pipeline implemented and
-emulator-validated with real ONNX models; physical POCO validation blocked.**
-The local pipeline (SCRFD detector, exact five-template alignment, pure-Kotlin
-mask/feather/LAB blending + ROI reconstruction, GHOST output0 inference,
-private-bundle extraction/verification, result store/exporter and UI
-progress/cancel/result/save) is wired behind the existing architecture and
-tested with a private test-only fixture on an API 36 x86_64 emulator under
-airplane mode. The 13 official effects remain represented but disabled/pending
-because the 27 portraits are unverified; a clearly marked test-only fixture is
-not one of the 13 official effects and no final 27 embeddings were generated.
-The physical POCO F7 Pro was not connected via ADB during this phase, so
-physical full-pipeline/timing/memory/thermal validation remains blocked; prior
+**Status: Phase 5.3.1 — first private Charlie Kirk beta prepared locally
+(emulator-validated beta state/UI; physical POCO validation blocked/not
+performed).**
+The 13-effect catalog now supports private resources per effect: the private
+beta bundle enables **only Kirk** (`available_private`, 3 Charlie Kirk
+embeddings generated locally from the existing web-repo sources with the
+validated SCRFD/ArcFace pipeline), while the other 12 official effects stay
+`pending_resources`/disabled and no test-only fixture or test images are
+included in the clean beta bundle. A separate validation bundle adds the
+authorized test images for local validation. The final private beta APK is
+debug-signed and kept outside Git under `~/models/kirkify/`; it is **not
+published**. Emulator validation in this session passed beta state/repository/
+UI tests and clean APK offline install/launch, but full real-model pipeline
+re-execution was blocked because hardware KVM was unavailable and TCG software
+emulation was too slow; exact visual QA used host reference renders documented
+in the Phase 5.3.1 report. Physical POCO validation remains blocked; prior
 Phase 5.2.4/5.2.5 POCO measurements are reference only. No new dependencies
-(no Hilt/Room/WorkManager/OpenCV), no HTTP removal, no permission changes and
-no private models/photos/embeddings/APKs committed or published. Phases
-4/4.1/4.2/5.2.1 were research/documentation only; 5.2.2A validated GHOST
-ArcFace compatibility; 5.2.2B validated alignment/blending/multi-face on
-authorized assets; 5.2.3 documented production readiness; 5.2.4/5.2.5
-benchmarked GHOST/SCRFD on the physical POCO via an isolated harness/diagnostic
-APK; 5.2.6 closed the final architecture/private-use decision record (R1
-SCRFD conditional/owner licence decision; R2 quality thresholds pending
-calibration; R3/R8 portrait/effect rights pending owner; R4 pure-Kotlin
-architecture; R5 private offline bundle; R6 POCO reference only; R7 HTTP
-removal plan; R8 shared 13-EffectSpec strategy). Phase 5.1/5.1.1 added the
-isolated ONNX Runtime Android 1.28.0 + GHOST PoC foundation and acquired the
-private `ghost_1_256.onnx` outside Git. Nothing is uploaded or downloaded by
-the local pipeline; **no weights, photos or embeddings are bundled in the
-public repository or CI**, and private model/test resources remain outside
-Git at `~/models/kirkify/`.
+(no Hilt/Room/WorkManager/OpenCV), no HTTP removal (deferred to R7), no
+permission changes and no private models/photos/embeddings/APKs committed or
+published. Clean default/CI builds remain weight-free (debug ~78.7 MB;
+unsigned release ~30.3 MB; 220 JVM tests, 0 failures; lint 0 errors).
+Phase 5.3 implemented/validated the local pipeline with a private test fixture
+on an API 36 x86_64 emulator under airplane mode; Phases 4/4.1/4.2/5.2.1 were
+research/documentation only; 5.2.2A validated GHOST ArcFace compatibility;
+5.2.2B validated alignment/blending/multi-face on authorized assets; 5.2.3
+documented production readiness; 5.2.4/5.2.5 benchmarked GHOST/SCRFD on the
+physical POCO via an isolated harness/diagnostic APK; 5.2.6 closed the final
+architecture/private-use decision record (R1 SCRFD conditional/owner licence
+decision; R2 quality thresholds pending calibration; R3/R8 portrait/effect
+rights pending owner; R4 pure-Kotlin architecture; R5 private offline bundle;
+R6 POCO reference only; R7 HTTP removal plan; R8 shared 13-EffectSpec
+strategy). Phase 5.1/5.1.1 added the isolated ONNX Runtime Android 1.28.0 +
+GHOST PoC foundation and acquired the private `ghost_1_256.onnx` outside Git.
+Nothing is uploaded or downloaded by the local pipeline; **no weights, photos
+or embeddings are bundled in the public repository or CI**, and private
+model/test resources remain outside Git at `~/models/kirkify/`.
 
 Phase 1 delivered the effect catalog, selection, navigation, About/Privacy
 screen, theming and build pipeline. Phase 2 added the HTTP layer ready for an
@@ -69,23 +76,26 @@ nothing.
 - **Real preview**: decoded on a background dispatcher at a bounded size, correct
   aspect ratio on phone/tablet widths, with "Choose another photo". Preparation
   never blocks the UI.
-- **Local processing flow (Phase 5.3)**: when a private bundle with verified
+- **Local processing flow (Phase 5.3 / 5.3.1)**: when a private bundle with verified
   models/effects is installed, an available effect/test-only fixture can be
   processed entirely on-device with real stage progress, cooperative cancel,
   comprehensible typed errors, result preview and local save (MediaStore
   `Pictures/Kirkify` on API 29+ without permission). Official effects without
-  authorized resources stay disabled; the test-only fixture is clearly marked
-  and separate from the 13 official effects. Default/CI builds remain
-  weight-free and disable processing with an honest message.
+  verified private resources stay disabled/pending; the Phase 5.3.1 private
+  beta enables only Kirk (3 local embeddings) and excludes the test-only
+  fixture, while validation bundles may add authorized test images. Default/CI
+  builds remain weight-free and disable processing with an honest message.
 - Typical photo flow states: initial, picker/camera awaiting, cancelled,
   selection error, preparing, preview, preparation error. An older preparation
   can never overwrite a newer selection.
 - Custom Material 3 theme, Bricolage Grotesque typography, adaptive + monochrome
   launcher icon, Android 12+ splash, edge-to-edge layout.
-- 134 JVM tests including photo pipeline, EXIF, HEIC fixture, compression limit,
+- 220 JVM tests including photo pipeline, EXIF, HEIC fixture, compression limit,
   cancellation, temp cleanup, MockWebServer HTTP tests, ViewModel concurrency,
-  Robolectric Compose UI tests and navigation; 5 device tests run on an API 36
-  emulator; lint clean; debug and unsigned release builds pass locally.
+  Robolectric Compose UI tests, local pipeline/private-bundle tests and
+  navigation; local pipeline/UI instrumented suites run with a private bundle
+  on an API 36 emulator; lint clean; debug and unsigned release builds pass
+  locally and remain weight-free.
 
 ## Phase 5.1 local inference PoC (not wired into UI)
 
@@ -154,6 +164,7 @@ Full instructions, backend configuration and signing notes live in
 - [docs/PHASE5.2.5-INSTALLED-ANDROID-RUNTIME-VALIDATION.md](docs/PHASE5.2.5-INSTALLED-ANDROID-RUNTIME-VALIDATION.md) — Phase 5.2.5 installed experimental Android runtime validation on physical POCO (real APK, extraction, offline GHOST/SCRFD; CONDITIONAL GO)
 - [docs/PHASE5.2.6-FINAL-ARCHITECTURE-DECISIONS.md](docs/PHASE5.2.6-FINAL-ARCHITECTURE-DECISIONS.md) — Phase 5.2.6 final private-use architecture, R1–R8 decision matrix, private bundle/HTTP plan, budgets and Phase 5.3 entry criteria (audit/design only)
 - [docs/PHASE5.3-LOCAL-ANDROID-PIPELINE.md](docs/PHASE5.3-LOCAL-ANDROID-PIPELINE.md) — Phase 5.3 local Android pipeline implementation, private bundle/UI integration and JVM/emulator validation (physical POCO blocked; official effects disabled pending resources)
+- [docs/PHASE5.3.1-CHARLIE-KIRK-BETA-PREPARATION.md](docs/PHASE5.3.1-CHARLIE-KIRK-BETA-PREPARATION.md) — Phase 5.3.1 first private Charlie Kirk beta preparation: sources/embeddings, private bundles, visual QA, emulator validation, APK metadata, HTTP deferral and limitations (physical POCO blocked/not performed)
 - [docs/PHASE2-REPORT.md](docs/PHASE2-REPORT.md) — Phase 2 HTTP layer (historical)
 - [docs/PHASE1-REPORT.md](docs/PHASE1-REPORT.md) — Phase 1 foundation (historical)
 - [docs/decisions/](docs/decisions/) — ADRs for the main choices
