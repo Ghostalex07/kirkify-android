@@ -188,7 +188,8 @@ validation, atomic extraction to `filesDir/models`, verified reuse, corruption r
 luminance-only LAB correction, ROI inverse warp and alpha composite; pixels outside mask unchanged),
 `core/inference/GhostFaceSwapEngine` (GHOST target/source tensors, output0 only),
 `data/processing/PrivateEffectRepository` (13 official `EffectSpec` entries pending/disabled unless
-`available_private`; isolated `test_only_fixture` never an official effect; validated 512-d embeddings manifest),
+`available_private`; Phase 5.4 private bundle enables `kirk` and `beast` with 3 embeddings each while
+remaining 11 stay pending; isolated `test_only_fixture` never an official effect; validated 512-d embeddings manifest),
 `core/processing/DefaultLocalPhotoProcessor` (sequential deterministic multi-face, per-face reject/skip, progress/cancel/OOM/typed errors),
 `data/processing/AndroidLocalImageCodec`, `AndroidResultStore` (`filesDir/results/result-*.jpg` + JSON metadata, atomic),
 `AndroidResultExporter` (API 29+ MediaStore `Pictures/Kirkify` without permission; <29 app-specific Pictures).
