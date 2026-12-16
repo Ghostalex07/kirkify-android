@@ -15,12 +15,14 @@ import com.ghostalex07.kirkify.domain.processing.LocalProcessingError
 import com.ghostalex07.kirkify.domain.processing.LocalProcessingResult
 import com.ghostalex07.kirkify.domain.processing.PipelineStage
 import java.io.File
+import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -84,6 +86,54 @@ class CharlieKirkBetaInstrumentedTest {
         )
     }
 
+    private fun resultFileCount(): Int =
+        File(context.filesDir, "results").listFiles()?.count { it.isFile && it.name.endsWith(".jpg") } ?: 0
+
+    private fun tempResultFiles(): List<String> =
+        File(context.filesDir, "results").listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".tmp") }
+            ?.map { it.name }
+            .orEmpty()
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun assertKirkResultMetadata(
+        processed: com.ghostalex07.kirkify.domain.processing.ProcessedPhoto,
+        expectedDetected: Int,
+        expectedSwapped: Int,
+        expectedRejected: Int,
+    ) {
+        val resultFile = File(processed.localPath)
+        val metaFile = File(File(context.filesDir, "results"), "${processed.resultId.value}.json")
+        assertTrue("Result JPEG missing: ${resultFile.absolutePath}", resultFile.isFile && resultFile.length() > 0)
+        assertTrue("Result metadata missing: ${metaFile.absolutePath}", metaFile.isFile && metaFile.length() > 0)
+        val meta = JSONObject(metaFile.readText())
+        assertEquals(1, meta.getInt("schemaVersion"))
+        assertEquals(processed.resultId.value, meta.getString("resultId"))
+        assertEquals("kirk", meta.getString("effectId"))
+        assertFalse(meta.getBoolean("isTestOnly"))
+        assertEquals(processed.width, meta.getInt("width"))
+        assertEquals(processed.height, meta.getInt("height"))
+        assertEquals(expectedDetected, meta.getInt("facesDetected"))
+        assertEquals(expectedSwapped, meta.getInt("facesSwapped"))
+        assertEquals(expectedRejected, meta.getInt("facesRejected"))
+        assertEquals(0, meta.getJSONArray("rejectionReasons").length())
+        assertEquals(resultFile.length(), meta.getLong("sizeBytes"))
+        assertEquals(sha256(resultFile), meta.getString("sha256"))
+        assertTrue("Unexpected temp result files: ${tempResultFiles()}", tempResultFiles().isEmpty())
+    }
+
     @Test
     fun betaBundleEnablesOnlyKirkWithThreeEmbeddingsAndNoTestFixture() = runBlocking {
         val state = requireCharlieBetaBundle()
@@ -120,7 +170,9 @@ class CharlieKirkBetaInstrumentedTest {
 
     @Test
     fun charlieKirkProcessesAuthorizedSingleFaceAndExports() = runBlocking {
+        val stateStarted = System.nanoTime()
         requireCharlieBetaBundle()
+        val stateMs = (System.nanoTime() - stateStarted) / 1_000_000L
         val path = "private-bundle/test/williams_target.jpg"
         assumeTrue("Missing private test asset $path", assetExists(path))
         val photo = prepared("williams_target.jpg")
@@ -145,6 +197,7 @@ class CharlieKirkBetaInstrumentedTest {
         assertTrue(stages.any { it is PipelineStage.SwappingFace })
         assertTrue(stages.any { it is PipelineStage.BlendingFace })
         assertTrue(stages.contains(PipelineStage.Saving))
+        assertKirkResultMetadata(processed, expectedDetected = 1, expectedSwapped = 1, expectedRejected = 0)
         val bitmap = BitmapFactory.decodeFile(resultFile.absolutePath)
         assertNotNull(bitmap)
         assertEquals(processed.width, bitmap!!.width)
@@ -152,12 +205,14 @@ class CharlieKirkBetaInstrumentedTest {
         bitmap.recycle()
         val export = container().resultExporter.exportToGallery(processed)
         assertTrue("Export failed: $export", export is LocalProcessingResult.Success)
+        val exportedLocation = (export as LocalProcessingResult.Success).value
+        assertEquals("Pictures/Kirkify/kirkify-${processed.resultId.value}.jpg", exportedLocation)
         log(
             "CHARLIE_PIPELINE device=${Build.MANUFACTURER} ${Build.MODEL} sdk=${Build.VERSION.SDK_INT} " +
-                "abi=${Build.SUPPORTED_ABIS.joinToString(",")} totalMs=$totalMs pssBefore=$pssBefore " +
-                "pssAfter=$pssAfter resultBytes=${resultFile.length()} " +
-                "exportedTo=${(export as LocalProcessingResult.Success).value} " +
-                "stages=${stages.joinToString(",")}",
+                "abi=${Build.SUPPORTED_ABIS.joinToString(",")} stateMs=$stateMs totalMs=$totalMs " +
+                "pssBefore=$pssBefore pssAfter=$pssAfter resultId=${processed.resultId.value} " +
+                "resultBytes=${resultFile.length()} resultSha256=${sha256(resultFile)} " +
+                "exportedTo=$exportedLocation stages=${stages.joinToString(",")}",
         )
     }
 
@@ -167,9 +222,12 @@ class CharlieKirkBetaInstrumentedTest {
         val path = "private-bundle/test/sts47_crew.jpg"
         assumeTrue("Missing private test asset $path", assetExists(path))
         val photo = prepared("sts47_crew.jpg")
+        val stages = ArrayList<PipelineStage>()
+        val pssBefore = Debug.getPss()
         val started = System.nanoTime()
-        val result = container().localPhotoProcessor.process(photo, "kirk")
+        val result = container().localPhotoProcessor.process(photo, "kirk") { stages.add(it) }
         val totalMs = (System.nanoTime() - started) / 1_000_000L
+        val pssAfter = Debug.getPss()
         assertTrue("Charlie Kirk multi-face failed: $result", result is LocalProcessingResult.Success)
         val processed = (result as LocalProcessingResult.Success).value
         assertEquals("kirk", processed.effectId)
@@ -177,10 +235,18 @@ class CharlieKirkBetaInstrumentedTest {
         assertEquals(7, processed.facesDetected)
         assertEquals(7, processed.facesSwapped)
         assertEquals(0, processed.facesRejected)
-        assertTrue(File(processed.localPath).isFile)
+        val resultFile = File(processed.localPath)
+        assertTrue(resultFile.isFile && resultFile.length() > 0)
+        assertEquals((1..7).map { PipelineStage.SwappingFace(it, 7) }, stages.filterIsInstance<PipelineStage.SwappingFace>())
+        assertEquals((1..7).map { PipelineStage.BlendingFace(it, 7) }, stages.filterIsInstance<PipelineStage.BlendingFace>())
+        assertTrue(stages.contains(PipelineStage.Detecting))
+        assertTrue(stages.contains(PipelineStage.Saving))
+        assertKirkResultMetadata(processed, expectedDetected = 7, expectedSwapped = 7, expectedRejected = 0)
         log(
             "CHARLIE_MULTI sts47_crew detected=${processed.facesDetected} swapped=${processed.facesSwapped} " +
-                "rejected=${processed.facesRejected} totalMs=$totalMs",
+                "rejected=${processed.facesRejected} totalMs=$totalMs pssBefore=$pssBefore pssAfter=$pssAfter " +
+                "resultId=${processed.resultId.value} resultBytes=${resultFile.length()} " +
+                "resultSha256=${sha256(resultFile)} stages=${stages.joinToString(",")}",
         )
     }
 
@@ -190,15 +256,16 @@ class CharlieKirkBetaInstrumentedTest {
         val path = "private-bundle/test/bigfoot_profile.jpg"
         assumeTrue("Missing private test asset $path", assetExists(path))
         val photo = prepared("bigfoot_profile.jpg")
+        val before = resultFileCount()
         val result = container().localPhotoProcessor.process(photo, "kirk")
         assertTrue("Strong profile should be rejected, got $result", result is LocalProcessingResult.Failure)
         val error = (result as LocalProcessingResult.Failure).error
         assertTrue("Expected NoUsableFace, got $error", error is LocalProcessingError.NoUsableFace)
         assertEquals(listOf("STRONG_PROFILE"), (error as LocalProcessingError.NoUsableFace).reasons)
+        assertEquals(before, resultFileCount())
+        assertTrue("Unexpected temp result files: ${tempResultFiles()}", tempResultFiles().isEmpty())
+        log("CHARLIE_STRONG_PROFILE rejected error=$error savedDelta=${resultFileCount() - before}")
     }
-
-    private fun resultFileCount(): Int =
-        File(context.filesDir, "results").listFiles()?.count { it.isFile && it.name.endsWith(".jpg") } ?: 0
 
     @Test
     fun unavailableEffectReturnsTypedErrorAndDoesNotSave() = runBlocking {
@@ -212,6 +279,27 @@ class CharlieKirkBetaInstrumentedTest {
             (result as LocalProcessingResult.Failure).error,
         )
         assertEquals(before, resultFileCount())
+        assertTrue("Unexpected temp result files: ${tempResultFiles()}", tempResultFiles().isEmpty())
+    }
+
+    @Test
+    fun missingPreparedPhotoReturnsTypedErrorAndDoesNotSave() = runBlocking {
+        requireCharlieBetaBundle()
+        val missing = File(context.cacheDir, "phase531-missing-${System.nanoTime()}.jpg")
+        val photo = PreparedPhoto(
+            draft = PhotoDraft("missing.jpg", "image/jpeg", 0),
+            localPath = missing.absolutePath,
+            widthPx = 100,
+            heightPx = 100,
+        )
+        val before = resultFileCount()
+        val result = container().localPhotoProcessor.process(photo, "kirk")
+        assertTrue("Expected failure for missing photo, got $result", result is LocalProcessingResult.Failure)
+        val error = (result as LocalProcessingResult.Failure).error
+        assertTrue("Expected InvalidInput, got $error", error is LocalProcessingError.InvalidInput)
+        assertEquals(before, resultFileCount())
+        assertTrue("Unexpected temp result files: ${tempResultFiles()}", tempResultFiles().isEmpty())
+        log("CHARLIE_MISSING_INPUT error=$error savedDelta=${resultFileCount() - before}")
     }
 
     @Test
@@ -220,10 +308,12 @@ class CharlieKirkBetaInstrumentedTest {
         val photo = prepared("williams_target.jpg")
         val before = resultFileCount()
         var cancelled = false
+        val stages = ArrayList<PipelineStage>()
         var job: Job? = null
         job = launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
             try {
                 container().localPhotoProcessor.process(photo, "kirk") { stage ->
+                    stages.add(stage)
                     if (stage is PipelineStage.SwappingFace) {
                         job?.cancel()
                     }
@@ -237,6 +327,50 @@ class CharlieKirkBetaInstrumentedTest {
         job.join()
         assertTrue("Pipeline should have been cancelled", cancelled)
         assertTrue(job.isCancelled)
+        assertTrue("Expected cancellation at swap stage, stages=$stages", stages.any { it is PipelineStage.SwappingFace })
+        assertFalse("Saving must not run after cancellation", stages.contains(PipelineStage.Saving))
         assertEquals(before, resultFileCount())
+        assertTrue("Unexpected temp result files: ${tempResultFiles()}", tempResultFiles().isEmpty())
+        log("CHARLIE_CANCEL cancelled=true stages=$stages savedDelta=${resultFileCount() - before}")
+    }
+
+    @Test
+    fun charlieKirkRepeatedSingleFaceRunsStayStableAndCleanupDeletesResults() = runBlocking {
+        requireCharlieBetaBundle()
+        val photo = prepared("williams_target.jpg")
+        val pssStart = Debug.getPss()
+        val latencies = ArrayList<Long>()
+        val pssValues = ArrayList<Long>()
+        val resultIds = ArrayList<String>()
+        val retained = ArrayList<com.ghostalex07.kirkify.domain.processing.ProcessedPhoto>()
+        repeat(3) { run ->
+            val started = System.nanoTime()
+            val result = container().localPhotoProcessor.process(photo, "kirk")
+            val elapsedMs = (System.nanoTime() - started) / 1_000_000L
+            val pss = Debug.getPss()
+            assertTrue("Repeat run $run failed: $result", result is LocalProcessingResult.Success)
+            val processed = (result as LocalProcessingResult.Success).value
+            assertEquals("kirk", processed.effectId)
+            assertFalse(processed.isTestOnly)
+            assertEquals(1, processed.facesDetected)
+            assertEquals(1, processed.facesSwapped)
+            assertEquals(0, processed.facesRejected)
+            assertKirkResultMetadata(processed, expectedDetected = 1, expectedSwapped = 1, expectedRejected = 0)
+            latencies += elapsedMs
+            pssValues += pss
+            resultIds += processed.resultId.value
+            retained += processed
+        }
+        retained.forEach { processed ->
+            container().resultStore.delete(processed.resultId)
+            assertFalse(File(processed.localPath).exists())
+            assertFalse(File(File(context.filesDir, "results"), "${processed.resultId.value}.json").exists())
+        }
+        assertTrue("Unexpected temp result files: ${tempResultFiles()}", tempResultFiles().isEmpty())
+        log(
+            "CHARLIE_REPEAT runs=${latencies.size} totalMs=${latencies.joinToString(",")} " +
+                "pssStart=$pssStart pssAfter=${pssValues.joinToString(",")} " +
+                "resultIds=${resultIds.joinToString(",")} cleanupDeleted=true",
+        )
     }
 }

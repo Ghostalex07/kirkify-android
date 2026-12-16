@@ -177,12 +177,12 @@ class LocalPipelineInstrumentedTest {
         val stateResult = container.effectRepository.state()
         assertTrue("Effect repository failed: $stateResult", stateResult is LocalProcessingResult.Success)
         val state = (stateResult as LocalProcessingResult.Success).value
-        assertEquals(13, state.options.size)
-        assertTrue(state.options.all { it.availability == EffectAvailability.PendingResources })
-        assertFalse(state.options.any { it.isAvailable })
         val fixture = state.testFixture
         assumeTrue("Test-only fixture must be present in private test bundle", fixture != null)
         fixture!!
+        assertEquals(13, state.options.size)
+        assertTrue(state.options.all { it.availability == EffectAvailability.PendingResources })
+        assertFalse(state.options.any { it.isAvailable })
         assertEquals("test_only_fixture", fixture.effect.id)
         assertEquals(EffectAvailability.AvailableTestOnly, fixture.availability)
         assertTrue(fixture.isTestOnly)
