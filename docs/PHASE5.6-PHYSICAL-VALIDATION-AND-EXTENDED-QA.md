@@ -197,7 +197,12 @@
 
 ## L. Git / CI record
 
-- Added test-only class `Phase56ExtendedQaInstrumentedTest.kt` and this report + README/docs index update; no production source/bundle/APK change.
+- Added test-only class `app/src/androidTest/.../Phase56ExtendedQaInstrumentedTest.kt` (382 lines, 6 extended QA tests); no production source/bundle/APK change.
+- Coherent commits on `main`:
+  - `1871e36` — `Add Phase 5.6 extended QA instrumented tests`
+  - `ce60670` — `Document Phase 5.6 extended QA and physical validation pending`
+  - Final verification commit records these results and CI run.
+- Pushed `main` `07d9b36..ce60670` (`ce60670d8661fd08b807556fa79b97b43454d50d`) to `origin`; **CI run `49835716307` — SUCCESS** (Android CI `Test, lint and build`, head `ce60670`): Gradle validation, unit tests, lint, assemble debug, assemble unsigned release and upload weight-free debug APK all passed; weight-free/offline with no private bundle/models.
 - Local checks before commit: JVM 22 suites/171 tests/0 failures; lint 0 errors/7 warnings; clean weight-free builds — debug `77,804,754 B` SHA `7645368c1b42290c650769896c442661c8af3230b45cd5f87a0e351cf32e85f8`; unsigned release `30,280,719 B` SHA `143c93938dfdab4b57f5eb04129bdbceef36a82a7e622273216abefa300f0c61`; androidTest `1,199,258 B` SHA `13b7fd61ff8d2a05ef9deebe1e4c6d963e1af85fa9c1766768e33ffc506a23f9`; no private entries.
-- Instrumented final: `OK (32 tests)`, 0 failures, Time 304.093 s on KVM API 36 x86_64 airplane mode; reference APK unchanged SHA `724fe626…`; no new APK built; no public release.
-- Commits/push/CI recorded in final verification note/final report; original web repo clean; no private resources tracked; emulator stopped; worktree clean; **no Phase 5.7 started**.
+- Instrumented final: `OK (32 tests)`, 0 failures, Time 304.093 s on KVM API 36 x86_64 airplane mode; reference Phase 5.5 APK unchanged SHA `724fe626…`; **no new APK built**; **no production code or inference changes**; no public release.
+- Private resources remain outside Git (`~/models/kirkify/`); original web repo clean at `b0eba76`; emulator stopped; worktree clean at final commit; final verification commit CI status recorded in final report; **no Phase 5.7 started**.
