@@ -33,8 +33,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Requires the private Phase 5.3.1 Charlie Kirk beta validation bundle
- * (kirk available_private with 3 embeddings, other 12 pending, no test fixture).
+ * Requires the private Phase 5.4 Charlie/Beast validation bundle
+ * (kirk and beast available_private with 3 embeddings each, other 11 pending,
+ * no test fixture).
  */
 @RunWith(AndroidJUnit4::class)
 class CharlieKirkBetaInstrumentedTest {
@@ -108,11 +109,12 @@ class CharlieKirkBetaInstrumentedTest {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun assertKirkResultMetadata(
+    private fun assertResultMetadata(
         processed: com.ghostalex07.kirkify.domain.processing.ProcessedPhoto,
         expectedDetected: Int,
         expectedSwapped: Int,
         expectedRejected: Int,
+        expectedEffectId: String = "kirk",
     ) {
         val resultFile = File(processed.localPath)
         val metaFile = File(File(context.filesDir, "results"), "${processed.resultId.value}.json")
@@ -121,7 +123,7 @@ class CharlieKirkBetaInstrumentedTest {
         val meta = JSONObject(metaFile.readText())
         assertEquals(1, meta.getInt("schemaVersion"))
         assertEquals(processed.resultId.value, meta.getString("resultId"))
-        assertEquals("kirk", meta.getString("effectId"))
+        assertEquals(expectedEffectId, meta.getString("effectId"))
         assertFalse(meta.getBoolean("isTestOnly"))
         assertEquals(processed.width, meta.getInt("width"))
         assertEquals(processed.height, meta.getInt("height"))
@@ -135,36 +137,116 @@ class CharlieKirkBetaInstrumentedTest {
     }
 
     @Test
-    fun betaBundleEnablesOnlyKirkWithThreeEmbeddingsAndNoTestFixture() = runBlocking {
+    fun phase54BundleEnablesKirkAndBeastWithSeparateEmbeddingsAndNoTestFixture() = runBlocking {
         val state = requireCharlieBetaBundle()
         assertEquals(13, state.options.size)
         assertEquals(EffectCatalog.all.map { it.id }, state.options.map { it.effect.id })
         val kirk = state.find("kirk")!!
+        val beast = state.find("beast")!!
         assertEquals(EffectAvailability.AvailablePrivate, kirk.availability)
         assertFalse(kirk.isTestOnly)
         assertEquals(3, kirk.embeddingCount)
         assertTrue(kirk.provenance?.contains("Charlie Kirk") == true)
-        assertEquals(12, state.options.count { it.availability == EffectAvailability.PendingResources })
-        assertFalse(state.options.filter { it.effect.id != "kirk" }.any { it.isAvailable })
+        assertEquals(EffectAvailability.AvailablePrivate, beast.availability)
+        assertFalse(beast.isTestOnly)
+        assertEquals(3, beast.embeddingCount)
+        assertTrue(beast.provenance?.contains("Beast/MrBeast") == true)
+        assertEquals(11, state.options.count { it.availability == EffectAvailability.PendingResources })
+        assertFalse(
+            state.options.filter { it.effect.id != "kirk" && it.effect.id != "beast" }.any { it.isAvailable },
+        )
+        assertFalse(state.options.any { it.isTestOnly })
         assertNull(state.testFixture)
 
-        val embeddings = container().effectRepository.embeddingsFor("kirk")
-        assertTrue("Kirk embeddings failed: $embeddings", embeddings is LocalProcessingResult.Success)
-        val set = (embeddings as LocalProcessingResult.Success).value
-        assertEquals(3, set.embeddings.size)
-        assertFalse(set.isTestOnly)
-        set.embeddings.forEach { emb ->
+        val kirkResult = container().effectRepository.embeddingsFor("kirk")
+        assertTrue("Kirk embeddings failed: $kirkResult", kirkResult is LocalProcessingResult.Success)
+        val kirkSet = (kirkResult as LocalProcessingResult.Success).value
+        assertEquals("kirk", kirkSet.effectId)
+        assertEquals(3, kirkSet.embeddings.size)
+        assertFalse(kirkSet.isTestOnly)
+        kirkSet.embeddings.forEach { emb ->
             assertEquals(512, emb.values.size)
             assertTrue(emb.values.all { it.isFinite() })
             val norm = kotlin.math.sqrt(emb.values.fold(0.0) { acc, v -> acc + v.toDouble() * v })
-            assertTrue("Unexpected embedding norm $norm", norm in 5.0..50.0)
+            assertTrue("Unexpected Kirk embedding norm $norm", norm in 5.0..50.0)
             log("KIRK_EMBEDDING dim=512 finite=true norm=${"%.4f".format(norm)}")
         }
-        val other = container().effectRepository.embeddingsFor("beast")
-        assertTrue(other is LocalProcessingResult.Failure)
+
+        val beastResult = container().effectRepository.embeddingsFor("beast")
+        assertTrue("Beast embeddings failed: $beastResult", beastResult is LocalProcessingResult.Success)
+        val beastSet = (beastResult as LocalProcessingResult.Success).value
+        assertEquals("beast", beastSet.effectId)
+        assertEquals(3, beastSet.embeddings.size)
+        assertFalse(beastSet.isTestOnly)
+        beastSet.embeddings.forEach { emb ->
+            assertEquals(512, emb.values.size)
+            assertTrue(emb.values.all { it.isFinite() })
+            val norm = kotlin.math.sqrt(emb.values.fold(0.0) { acc, v -> acc + v.toDouble() * v })
+            assertTrue("Unexpected Beast embedding norm $norm", norm in 5.0..50.0)
+            log("BEAST_EMBEDDING dim=512 finite=true norm=${"%.4f".format(norm)}")
+        }
+        assertFalse(
+            "Beast must not reuse Kirk embeddings",
+            kirkSet.embeddings[0].values.contentEquals(beastSet.embeddings[0].values),
+        )
+
+        val disabled = container().effectRepository.embeddingsFor("tamames")
+        assertTrue(disabled is LocalProcessingResult.Failure)
         assertEquals(
             LocalProcessingError.EffectUnavailable,
-            (other as LocalProcessingResult.Failure).error,
+            (disabled as LocalProcessingResult.Failure).error,
+        )
+    }
+
+    @Test
+    fun beastEffectProcessesAuthorizedSingleFaceAndExports() = runBlocking {
+        requireCharlieBetaBundle()
+        val path = "private-bundle/test/williams_target.jpg"
+        assumeTrue("Missing private test asset $path", assetExists(path))
+        val photo = prepared("williams_target.jpg")
+        val pssBefore = Debug.getPss()
+        val stages = ArrayList<PipelineStage>()
+        val started = System.nanoTime()
+        val result = container().localPhotoProcessor.process(photo, "beast") { stages.add(it) }
+        val totalMs = (System.nanoTime() - started) / 1_000_000L
+        val pssAfter = Debug.getPss()
+        assertTrue("Beast pipeline failed: $result", result is LocalProcessingResult.Success)
+        val processed = (result as LocalProcessingResult.Success).value
+        assertEquals("beast", processed.effectId)
+        assertFalse(processed.isTestOnly)
+        assertEquals(1, processed.facesDetected)
+        assertEquals(1, processed.facesSwapped)
+        assertEquals(0, processed.facesRejected)
+        assertEquals(photo.widthPx, processed.width)
+        assertEquals(photo.heightPx, processed.height)
+        val resultFile = File(processed.localPath)
+        assertTrue(resultFile.isFile && resultFile.length() > 0)
+        assertTrue(stages.contains(PipelineStage.Detecting))
+        assertTrue(stages.any { it is PipelineStage.SwappingFace })
+        assertTrue(stages.any { it is PipelineStage.BlendingFace })
+        assertTrue(stages.contains(PipelineStage.Saving))
+        assertResultMetadata(
+            processed,
+            expectedDetected = 1,
+            expectedSwapped = 1,
+            expectedRejected = 0,
+            expectedEffectId = "beast",
+        )
+        val bitmap = BitmapFactory.decodeFile(resultFile.absolutePath)
+        assertNotNull(bitmap)
+        assertEquals(processed.width, bitmap!!.width)
+        assertEquals(processed.height, bitmap.height)
+        bitmap.recycle()
+        val export = container().resultExporter.exportToGallery(processed)
+        assertTrue("Beast export failed: $export", export is LocalProcessingResult.Success)
+        val exportedLocation = (export as LocalProcessingResult.Success).value
+        assertEquals("Pictures/Kirkify/kirkify-${processed.resultId.value}.jpg", exportedLocation)
+        log(
+            "BEAST_PIPELINE device=${Build.MANUFACTURER} ${Build.MODEL} sdk=${Build.VERSION.SDK_INT} " +
+                "abi=${Build.SUPPORTED_ABIS.joinToString(",")} totalMs=$totalMs pssBefore=$pssBefore " +
+                "pssAfter=$pssAfter resultId=${processed.resultId.value} resultBytes=${resultFile.length()} " +
+                "resultSha256=${sha256(resultFile)} exportedTo=$exportedLocation " +
+                "stages=${stages.joinToString(",")}",
         )
     }
 
@@ -197,7 +279,7 @@ class CharlieKirkBetaInstrumentedTest {
         assertTrue(stages.any { it is PipelineStage.SwappingFace })
         assertTrue(stages.any { it is PipelineStage.BlendingFace })
         assertTrue(stages.contains(PipelineStage.Saving))
-        assertKirkResultMetadata(processed, expectedDetected = 1, expectedSwapped = 1, expectedRejected = 0)
+        assertResultMetadata(processed, expectedDetected = 1, expectedSwapped = 1, expectedRejected = 0)
         val bitmap = BitmapFactory.decodeFile(resultFile.absolutePath)
         assertNotNull(bitmap)
         assertEquals(processed.width, bitmap!!.width)
@@ -241,7 +323,7 @@ class CharlieKirkBetaInstrumentedTest {
         assertEquals((1..7).map { PipelineStage.BlendingFace(it, 7) }, stages.filterIsInstance<PipelineStage.BlendingFace>())
         assertTrue(stages.contains(PipelineStage.Detecting))
         assertTrue(stages.contains(PipelineStage.Saving))
-        assertKirkResultMetadata(processed, expectedDetected = 7, expectedSwapped = 7, expectedRejected = 0)
+        assertResultMetadata(processed, expectedDetected = 7, expectedSwapped = 7, expectedRejected = 0)
         log(
             "CHARLIE_MULTI sts47_crew detected=${processed.facesDetected} swapped=${processed.facesSwapped} " +
                 "rejected=${processed.facesRejected} totalMs=$totalMs pssBefore=$pssBefore pssAfter=$pssAfter " +
@@ -272,7 +354,7 @@ class CharlieKirkBetaInstrumentedTest {
         requireCharlieBetaBundle()
         val photo = prepared("williams_target.jpg")
         val before = resultFileCount()
-        val result = container().localPhotoProcessor.process(photo, "beast")
+        val result = container().localPhotoProcessor.process(photo, "tamames")
         assertTrue("Expected failure for disabled effect, got $result", result is LocalProcessingResult.Failure)
         assertEquals(
             LocalProcessingError.EffectUnavailable,
@@ -355,7 +437,7 @@ class CharlieKirkBetaInstrumentedTest {
             assertEquals(1, processed.facesDetected)
             assertEquals(1, processed.facesSwapped)
             assertEquals(0, processed.facesRejected)
-            assertKirkResultMetadata(processed, expectedDetected = 1, expectedSwapped = 1, expectedRejected = 0)
+            assertResultMetadata(processed, expectedDetected = 1, expectedSwapped = 1, expectedRejected = 0)
             latencies += elapsedMs
             pssValues += pss
             resultIds += processed.resultId.value

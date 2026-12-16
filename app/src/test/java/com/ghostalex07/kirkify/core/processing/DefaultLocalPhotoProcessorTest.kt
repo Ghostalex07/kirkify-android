@@ -71,10 +71,12 @@ class DefaultLocalPhotoProcessorTest {
         var isTestOnly: Boolean = false,
     ) : EffectRepository {
         var embeddingCalls = 0
+        val requestedEffectIds = ArrayList<String>()
         override suspend fun state(): LocalProcessingResult<EffectCatalogState> =
             LocalProcessingResult.Failure(LocalProcessingError.ModelNotConfigured)
         override suspend fun embeddingsFor(effectId: String): LocalProcessingResult<EffectEmbeddingSet> {
             embeddingCalls++
+            requestedEffectIds += effectId
             fail?.let { return LocalProcessingResult.Failure(it) }
             return LocalProcessingResult.Success(EffectEmbeddingSet(effectId, isTestOnly, embeddings))
         }
@@ -360,13 +362,14 @@ class DefaultLocalPhotoProcessorTest {
 
     @Test
     fun `unavailable effect returns EffectUnavailable`() = runBlocking {
-        val result = processor(
-            effectRepo = FakeEffectRepository(fail = LocalProcessingError.EffectUnavailable),
-        ).process(photo(), "kirk")
+        val effects = FakeEffectRepository(fail = LocalProcessingError.EffectUnavailable)
+        val result = processor(effectRepo = effects).process(photo(), "beast")
         assertEquals(
             LocalProcessingError.EffectUnavailable,
             (result as LocalProcessingResult.Failure).error,
         )
+        assertEquals(listOf("beast"), effects.requestedEffectIds)
+        assertEquals(1, effects.embeddingCalls)
     }
 
     @Test

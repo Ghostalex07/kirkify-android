@@ -446,4 +446,39 @@ class CastingScreenTest {
         compose.onNodeWithTag("process_button").performScrollTo().assertExists()
         compose.onNodeWithText("Process with Kirk").assertExists()
     }
+
+    @Test
+    fun phase54BetaStateEnablesKirkAndBeastOnlyAndSelectsBeast() {
+        val photo = preparedPhoto()
+        val options = EffectCatalog.all.map { effect ->
+            if (effect.id == "kirk" || effect.id == "beast") {
+                EffectOption(
+                    effect = effect,
+                    availability = EffectAvailability.AvailablePrivate,
+                    isTestOnly = false,
+                    embeddingCount = 3,
+                    provenance = "Private beta resource",
+                )
+            } else {
+                EffectOption(effect = effect, availability = EffectAvailability.PendingResources)
+            }
+        }
+        setContent(
+            CastingUiState(
+                effectOptions = options,
+                selectedEffect = EffectCatalog.require("kirk"),
+                processingState = ProcessingState.Preview(photo),
+            ),
+        )
+        compose.onNodeWithTag("effect_kirk").performScrollTo().assertIsEnabled()
+        compose.onNodeWithTag("effect_beast").performScrollTo().assertIsEnabled()
+        EffectCatalog.all.filter { it.id != "kirk" && it.id != "beast" }.forEach { effect ->
+            compose.onNodeWithTag("effect_${effect.id}").performScrollTo().assertIsNotEnabled()
+        }
+        compose.onNodeWithText("TEST-ONLY FIXTURE · NOT AN OFFICIAL EFFECT")
+            .assertDoesNotExist()
+        compose.onNodeWithText("Process with Kirk").assertExists()
+        compose.onNodeWithTag("effect_beast").performScrollTo().performClick()
+        compose.onNodeWithText("Process with Beast").assertExists()
+    }
 }

@@ -284,4 +284,76 @@ class PrivateEffectRepositoryTest {
         assertEquals(0.3f, set.embeddings[2].values[0], 0f)
         assertFalse(EffectCatalog.all.filter { it.id != "kirk" }.any { state.find(it.id)?.isAvailable == true })
     }
+
+    @Test
+    fun `two available private effects load their own embedding ranges without fallback`() = runBlocking {
+        val vectors = arrayOf(
+            FloatArray(512) { 0.1f },
+            FloatArray(512) { 0.2f },
+            FloatArray(512) { 0.3f },
+            FloatArray(512) { 0.4f },
+            FloatArray(512) { 0.5f },
+            FloatArray(512) { 0.6f },
+        )
+        val base = officialEntries()
+        val clean = JSONArray()
+        for (i in 0 until base.length()) {
+            val obj = base.getJSONObject(i)
+            val id = obj.getString("effectId")
+            if (id == "kirk" || id == "beast") continue
+            clean.put(obj)
+        }
+        clean.put(JSONObject().apply {
+            put("effectId", "kirk")
+            put("displayName", "Kirk")
+            put("availability", "available_private")
+            put("isTestOnly", false)
+            put("embeddingStartIndex", 0)
+            put("embeddingCount", 3)
+            put("provenance", "Private Kirk test resource")
+        })
+        clean.put(JSONObject().apply {
+            put("effectId", "beast")
+            put("displayName", "Beast")
+            put("availability", "available_private")
+            put("isTestOnly", false)
+            put("embeddingStartIndex", 3)
+            put("embeddingCount", 3)
+            put("provenance", "Private Beast/MrBeast test resource")
+        })
+        val repo = repo(bundle(manifest(clean), embeddingBytes(*vectors)))
+        val state = (repo.state() as LocalProcessingResult.Success).value
+        assertEquals(13, state.options.size)
+        val kirk = state.find("kirk")!!
+        val beast = state.find("beast")!!
+        assertTrue(kirk.isAvailable)
+        assertTrue(beast.isAvailable)
+        assertEquals(3, kirk.embeddingCount)
+        assertEquals(3, beast.embeddingCount)
+        assertEquals(11, state.options.count { it.availability == EffectAvailability.PendingResources })
+        assertEquals(EffectCatalog.all.map { it.id }, state.options.map { it.effect.id })
+        assertNull(state.testFixture)
+
+        val kirkSet = (repo.embeddingsFor("kirk") as LocalProcessingResult.Success).value
+        val beastSet = (repo.embeddingsFor("beast") as LocalProcessingResult.Success).value
+        assertEquals("kirk", kirkSet.effectId)
+        assertEquals("beast", beastSet.effectId)
+        assertEquals(3, kirkSet.embeddings.size)
+        assertEquals(3, beastSet.embeddings.size)
+        assertEquals(0.1f, kirkSet.embeddings[0].values[0], 0f)
+        assertEquals(0.2f, kirkSet.embeddings[1].values[0], 0f)
+        assertEquals(0.3f, kirkSet.embeddings[2].values[0], 0f)
+        assertEquals(0.4f, beastSet.embeddings[0].values[0], 0f)
+        assertEquals(0.5f, beastSet.embeddings[1].values[0], 0f)
+        assertEquals(0.6f, beastSet.embeddings[2].values[0], 0f)
+
+        for (disabledId in listOf("tamames", "speed", "listo")) {
+            val disabled = repo.embeddingsFor(disabledId)
+            assertTrue("Expected unavailable $disabledId", disabled is LocalProcessingResult.Failure)
+            assertEquals(
+                LocalProcessingError.EffectUnavailable,
+                (disabled as LocalProcessingResult.Failure).error,
+            )
+        }
+    }
 }
