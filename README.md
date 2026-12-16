@@ -5,32 +5,36 @@ and Material 3. It presents 13 original effects in a warm dark studio interface
 and is architected for integration with an independent Kirkify backend: remote
 processing is planned, and the project is being delivered in phases.
 
-**Status: Phase 5.2.5 — installed Android runtime validation complete on
-physical POCO (isolated experimental diagnostic APK; CONDITIONAL GO); Android
-face pipeline not implemented.** The user-facing app behaviour remains the
-Phase 3 local photo flow (below). Phases 4/4.1/4.2 and 5.2.1 were
-research/documentation only; Phase 5.2.2A validated the original GHOST ArcFace
-encoder compatibility gate; Phase 5.2.2B experimentally validated
-alignment/blending/multi-face on authorized public-domain assets; Phase 5.2.3
-completed the production-readiness audit/R1–R8 decision gate. Phase 5.2.4 ran
-real GHOST and SCRFD inference on the physical POCO F7 Pro via an isolated
-`app_process` harness because MIUI blocked APK install. Phase 5.2.5 built and
-really installed a separate minimal diagnostic APK containing the private
-GHOST and SCRFD assets, verified real compressed-asset extraction/SHA-256/
-atomic app-private storage/reuse/corrupt-model repair, and ran real GHOST and
-SCRFD inference in the installed app process with ONNX Runtime Android 1.28.0
-CPU offline/airplane mode (GHOST warmed median ~443–467 ms/face; SCRFD 640
-~295–343 ms; peak installed PSS ~845 MiB / VmHWM ~947 MiB). The experimental
-app/data were removed and device network restored after validation; full
-detection+alignment+blend pipeline, production Compose baseline, other devices
-and long unplugged soak remain unmeasured; no production code or weights
-changed. Phase 5.1 added isolated ONNX Runtime Android 1.28.0 and
-owner-provided GHOST 1-block integrity/load/metadata/inference code and tests
-under `core/inference`; Phase 5.1.1 acquired the private `ghost_1_256.onnx`
-outside Git and verified real metadata/CPU inference on the API 36 x86_64
-emulator (synthetic tensors only; no face-swap pipeline). Nothing is wired
-into the UI or pipeline; **no weights, photos or embeddings are bundled in the
-public repository or CI** and the model remains private at
+**Status: Phase 5.2.6 — final architecture and private-use decisions documented
+(audit/design only); no Android face pipeline implemented and Phase 5.3 not
+started.** The user-facing app behaviour remains the Phase 3 local photo flow
+(below). Phases 4/4.1/4.2 and 5.2.1 were research/documentation only; Phase
+5.2.2A validated the original GHOST ArcFace encoder compatibility gate; Phase
+5.2.2B experimentally validated alignment/blending/multi-face on authorized
+public-domain assets; Phase 5.2.3 completed the production-readiness audit;
+Phase 5.2.4 ran real GHOST/SCRFD on the physical POCO F7 Pro via an isolated
+`app_process` harness; Phase 5.2.5 installed a separate minimal diagnostic APK
+and validated real AssetManager extraction/SHA-256/atomic storage/reuse/
+corruption repair plus offline GHOST/SCRFD inference with ONNX Runtime Android
+1.28.0 CPU (GHOST warmed median ~443–467 ms/face; SCRFD 640 ~295–343 ms; peak
+installed PSS ~845 MiB / VmHWM ~947 MiB; diagnostic app/data removed after
+validation). Phase 5.2.6 consolidates the R4 nine-component pure-Kotlin local
+architecture, R5 private offline bundle/APK mechanism, R6 POCO reference-only
+compatibility policy, R7 HTTP-removal plan and R8 shared 13-EffectSpec
+embedding strategy, and records R1 detector (SCRFD conditional, owner licence
+decision required; MediaPipe backup; YuNet not approved), R2 quality/reject
+thresholds (A+E_lum; thresholds pending calibration), R3/R8 27-portrait rights
+(0 VERIFIED / 1 PARTIAL / 26 UNVERIFIED; owner decision required) and R6
+minimum-device status as owner/validation blockers. Full pipeline, production
+Compose baseline, other devices and long unplugged soak remain unmeasured; no
+production code, weights, photos or embeddings changed. Phase 5.1 added
+isolated ONNX Runtime Android 1.28.0 and owner-provided GHOST 1-block
+integrity/load/metadata/inference code and tests under `core/inference`; Phase
+5.1.1 acquired the private `ghost_1_256.onnx` outside Git and verified real
+metadata/CPU inference on the API 36 x86_64 emulator (synthetic tensors only;
+no face-swap pipeline). Nothing is wired into the UI or pipeline; **no
+weights, photos or embeddings are bundled in the public repository or CI**
+and the model remains private at
 `~/models/kirkify/ghost/ghost_1_256.onnx`.
 
 Phase 1 delivered the effect catalog, selection, navigation, About/Privacy
@@ -140,6 +144,7 @@ Full instructions, backend configuration and signing notes live in
 - [docs/PHASE5.2.3-PRODUCTION-READINESS.md](docs/PHASE5.2.3-PRODUCTION-READINESS.md) — Phase 5.2.3 production-readiness audit and R1–R8 technical decision gate (research/documentation only)
 - [docs/PHASE5.2.4-ARM64-DEVICE-BENCHMARK.md](docs/PHASE5.2.4-ARM64-DEVICE-BENCHMARK.md) — Phase 5.2.4 physical POCO ARM64 GHOST/SCRFD benchmark and feasibility (isolated harness; CONDITIONAL GO)
 - [docs/PHASE5.2.5-INSTALLED-ANDROID-RUNTIME-VALIDATION.md](docs/PHASE5.2.5-INSTALLED-ANDROID-RUNTIME-VALIDATION.md) — Phase 5.2.5 installed experimental Android runtime validation on physical POCO (real APK, extraction, offline GHOST/SCRFD; CONDITIONAL GO)
+- [docs/PHASE5.2.6-FINAL-ARCHITECTURE-DECISIONS.md](docs/PHASE5.2.6-FINAL-ARCHITECTURE-DECISIONS.md) — Phase 5.2.6 final private-use architecture, R1–R8 decision matrix, private bundle/HTTP plan, budgets and Phase 5.3 entry criteria (audit/design only)
 - [docs/PHASE2-REPORT.md](docs/PHASE2-REPORT.md) — Phase 2 HTTP layer (historical)
 - [docs/PHASE1-REPORT.md](docs/PHASE1-REPORT.md) — Phase 1 foundation (historical)
 - [docs/decisions/](docs/decisions/) — ADRs for the main choices
