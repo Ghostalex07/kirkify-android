@@ -34,8 +34,8 @@ sealed interface PhotoPreparationOutcome {
 
 /**
  * Typed preparation failures. [ImageDimensionsTooLarge] is about unsafe source
- * pixel dimensions; [CannotFitSizeLimit] is about the backend's 10 MiB output
- * limit after all bounded compression/resize steps.
+ * pixel dimensions; [CannotFitSizeLimit] is about the local 10 MiB prepared
+ * output limit after all bounded compression/resize steps.
  */
 sealed interface PhotoPreparationError {
     /** Missing URI/grant, unreadable source or security failure. */

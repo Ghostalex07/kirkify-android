@@ -44,10 +44,10 @@
     <string name="about_phase_body">You can browse the thirteen official castings, pick or capture a photo and preview it after local preparation. A selected effect can be processed locally only when a private bundle with verified models and private effect resources is installed. Official effects without private resources stay disabled, and a clearly marked test-only fixture is never one of the thirteen official effects.</string>
 
     <string name="about_remote_title">How local processing works</string>
-    <string name="about_remote_body">When a private bundle with verified models is installed, photos are processed entirely on this device with ONNX Runtime CPU and private models. Nothing is uploaded, downloaded at runtime or sent to an external service. The legacy remote backend seam remains in the source for now, unused by local processing, and will be removed in a dedicated cleanup phase. No model weights are committed to the public repository or CI.</string>
+    <string name="about_remote_body">When a private bundle with verified models is installed, photos are processed entirely on this device with ONNX Runtime CPU and private models. Nothing is uploaded, downloaded at runtime or sent to an external service. The app has no network permission and no backend or network client code. No model weights are committed to the public repository or CI.</string>
 
     <string name="about_privacy_title">Privacy, for now</string>
-    <string name="about_privacy_body">The current build still declares its Phase 2 INTERNET permission; picker and camera intents require no storage or CAMERA permission. There are no accounts, analytics, advertising or crash-reporting SDKs. Selected photos are decoded and prepared in app-private cache with EXIF metadata stripped, and local processing runs entirely on this device with no upload. Backups are disabled. Final no-network cleanup and retention text remain pending a later phase.</string>
+    <string name="about_privacy_body">This build requests no network permission; picker and camera intents require no storage or CAMERA permission. There are no accounts, analytics, advertising or crash-reporting SDKs. Selected photos are decoded and prepared in app-private cache with EXIF metadata stripped, and local processing runs entirely on this device with no upload. Backups are disabled.</string>
 
     <string name="about_privacy_pending">Retention and deletion details are not final. No retention promise is made by this version.</string>
 
@@ -57,13 +57,7 @@
     <string name="about_repo_title">Source</string>
     <string name="about_repo_value">github.com/Ghostalex07/kirkify-android</string>
 
-    <string name="about_backend_title">Backend status</string>
-    <string name="about_backend_unconfigured">Not configured in this build. No production URL is bundled.</string>
-    <string name="about_backend_unconfigured_detail">Photo processing stays unavailable until an independent backend is configured at build time.</string>
-    <string name="about_backend_configured">Configured for %1$s</string>
-    <string name="about_backend_invalid">Configuration rejected: %1$s</string>
-    <string name="about_backend_environment">Build environment: %1$s</string>
-    <string name="about_footer">Kirkify 0.1.0 · Phase 5.3 · Built with Jetpack Compose</string>
+    <string name="about_footer">Kirkify 0.1.0 · Phase 5.3.3 · Built with Jetpack Compose</string>
 
     <string name="content_description_back">Back</string>
     <string name="content_description_gallery">Choose from gallery</string>
@@ -101,7 +95,7 @@
     <string name="local_process_with">Process with %1$s</string>
     <string name="local_process_caption">Runs fully on this device with ONNX Runtime. No upload or runtime download.</string>
     <string name="local_process_disabled_title">No verified effect resources</string>
-    <string name="local_process_disabled_body">Install an authorized private effect bundle to enable processing. Effects without valid resources are disabled.</string>
+    <string name="local_process_disabled_body">Install a verified private effect bundle to enable processing. Effects without valid resources are disabled.</string>
     <string name="local_stage_title">Processing locally</string>
     <string name="local_stage_loading_assets">Loading models and effect resources…</string>
     <string name="local_stage_detecting">Detecting faces…</string>

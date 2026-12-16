@@ -21,6 +21,7 @@ class OnnxManifestTest {
             PackageManager.GET_PERMISSIONS,
         )
         val permissions = info.requestedPermissions?.toList().orEmpty()
+        assertFalse(permissions.contains(android.Manifest.permission.INTERNET))
         assertFalse(permissions.contains(android.Manifest.permission.ACCESS_NETWORK_STATE))
         assertFalse(permissions.contains("android.permission.ACCESS_WIFI_STATE"))
     }

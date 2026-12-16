@@ -9,7 +9,6 @@ import android.graphics.Paint
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.ghostalex07.kirkify.domain.model.PhotoUpload
 import com.ghostalex07.kirkify.domain.photo.PhotoPreparationError
 import com.ghostalex07.kirkify.domain.photo.PhotoPreparationOutcome
 import com.ghostalex07.kirkify.domain.photo.PreparedPhoto
@@ -136,7 +135,7 @@ class PhotoPreparerTest {
         val file = File(photo.localPath)
         assertTrue(file.isFile)
         assertEquals(file.length(), photo.draft.sizeBytes)
-        assertTrue(file.length() <= PhotoUpload.MAX_BYTES)
+        assertTrue(file.length() <= PhotoPreparerConfig.DEFAULT_MAX_BYTES)
         val files = preparedDir.listFiles().orEmpty()
         assertEquals(1, files.size)
         assertTrue(files.single().name.endsWith(".jpg"))
@@ -246,7 +245,7 @@ class PhotoPreparerTest {
         val photo = success(prepare(encode(3200, 2400)))
         assertEquals(2560, photo.widthPx)
         assertEquals(1920, photo.heightPx)
-        assertTrue(File(photo.localPath).length() <= PhotoUpload.MAX_BYTES)
+        assertTrue(File(photo.localPath).length() <= PhotoPreparerConfig.DEFAULT_MAX_BYTES)
     }
 
     @Test
@@ -319,7 +318,7 @@ class PhotoPreparerTest {
     @Test
     fun `default byte limit matches backend ten mebibytes`() {
         assertEquals(10L * 1024L * 1024L, PhotoPreparerConfig().maxBytes)
-        assertEquals(PhotoUpload.MAX_BYTES, PhotoPreparerConfig().maxBytes)
+        assertEquals(PhotoPreparerConfig.DEFAULT_MAX_BYTES, PhotoPreparerConfig().maxBytes)
     }
 
     @Test

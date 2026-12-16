@@ -3,13 +3,12 @@ package com.ghostalex07.kirkify.domain.model
 /**
  * The canonical effect catalog.
  *
- * Order and IDs mirror the production web contract:
+ * Order and IDs mirror the original web catalog:
  * kirk, beast, tamames, speed, willyrex, netanyahu, vegeta777,
  * vinicius, yamal, rosalia, elonmusk, rubius, listo.
  *
- * The catalog is bundled so the app can render and validate a selection
- * without a network round trip. A later phase may add a remote catalog
- * endpoint, but this list remains the offline fallback.
+ * The catalog is bundled for fully offline rendering and validation; there is
+ * no network catalog or backend round trip.
  */
 object EffectCatalog {
 

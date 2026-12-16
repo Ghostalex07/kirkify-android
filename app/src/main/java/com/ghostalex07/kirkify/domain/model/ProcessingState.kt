@@ -21,9 +21,9 @@ data class PhotoDraft(
 value class ResultId(val value: String)
 
 /**
- * Every state the casting flow is designed to support. Phase 3 reaches
- * [Idle], [PreparingImage], [Preview] and [Error] for local photo preparation;
- * upload/processing/result states remain Phase 4 seams.
+ * Every state the local casting flow uses. The UI never has a remote upload or
+ * backend state: preparation, preview, local processing, result and typed
+ * local errors only.
  */
 sealed interface ProcessingState {
 
@@ -32,12 +32,6 @@ sealed interface ProcessingState {
     data class PreparingImage(val sourceName: String) : ProcessingState
 
     data class Preview(val photo: PreparedPhoto) : ProcessingState
-
-    data class Uploading(val progress: Float?) : ProcessingState
-
-    data class Processing(val startedAtEpochMillis: Long?) : ProcessingState
-
-    data class Result(val resultId: ResultId) : ProcessingState
 
     data class LocalProcessing(val stage: PipelineStage) : ProcessingState
 
@@ -50,8 +44,4 @@ sealed interface ProcessingState {
         val retryable: Boolean,
         val preparationError: PhotoPreparationError? = null,
     ) : ProcessingState
-
-    data object Offline : ProcessingState
-
-    data object BackendUnavailable : ProcessingState
 }

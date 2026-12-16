@@ -80,7 +80,7 @@ class GhostOnnxInstrumentedTest {
         )
         val permissions = info.requestedPermissions?.toList().orEmpty()
         assertFalse(permissions.contains(android.Manifest.permission.ACCESS_NETWORK_STATE))
-        assertTrue(permissions.contains(android.Manifest.permission.INTERNET))
+        assertFalse(permissions.contains(android.Manifest.permission.INTERNET))
         assertTrue(
             context.packageManager.resolveContentProvider(
                 "${context.packageName}.onnxruntime_telemetry_initializer",

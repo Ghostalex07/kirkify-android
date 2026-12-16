@@ -7,7 +7,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ghostalex07.kirkify.core.designsystem.KirkifyTheme
-import com.ghostalex07.kirkify.core.server.ServerConfig
 import com.ghostalex07.kirkify.presentation.about.AboutRoute
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -28,10 +27,6 @@ class AboutScreenTest {
         compose.setContent {
             KirkifyTheme {
                 AboutRoute(
-                    serverConfig = ServerConfig.fromBuildConfig(
-                        rawEnvironment = "production",
-                        rawBaseUrl = "",
-                    ),
                     onBack = { backCalls++ },
                 )
             }
@@ -47,12 +42,14 @@ class AboutScreenTest {
     }
 
     @Test
-    fun aboutExplainsRemoteProcessingAndPrivacy() {
+    fun aboutExplainsLocalProcessingAndPrivacy() {
         setContent()
         compose.onNodeWithText("How local processing works").performScrollTo().assertExists()
         compose.onNodeWithText("Privacy, for now").performScrollTo().assertExists()
         compose.onNodeWithText("Selected photos are decoded and prepared", substring = true).assertExists()
-        compose.onNodeWithText("INTERNET", substring = true).assertExists()
+        compose.onNodeWithText("requests no network permission", substring = true).assertExists()
+        compose.onNodeWithText("INTERNET", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("legacy remote backend", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -66,16 +63,11 @@ class AboutScreenTest {
     }
 
     @Test
-    fun backendStatusIsHonestWhenUnconfigured() {
+    fun aboutDoesNotShowLegacyBackendStatus() {
         setContent()
-        compose.onNodeWithTag("backend_status").performScrollTo().assertExists()
-        compose.onNodeWithText(
-            "Not configured in this build. No production URL is bundled.",
-        ).assertExists()
-        compose.onNodeWithText(
-            "Photo processing stays unavailable until an independent backend is configured at build time.",
-        ).assertExists()
-        compose.onNodeWithText("Build environment: production").assertExists()
+        compose.onNodeWithTag("backend_status").assertDoesNotExist()
+        compose.onNodeWithText("Backend status").assertDoesNotExist()
+        compose.onNodeWithText("independent backend", substring = true).assertDoesNotExist()
     }
 
     @Test

@@ -11,7 +11,6 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import androidx.exifinterface.media.ExifInterface
 import com.ghostalex07.kirkify.domain.model.PhotoDraft
-import com.ghostalex07.kirkify.domain.model.PhotoUpload
 import com.ghostalex07.kirkify.domain.photo.PhotoPreparationError
 import com.ghostalex07.kirkify.domain.photo.PhotoPreparationOutcome
 import com.ghostalex07.kirkify.domain.photo.PhotoPreparer
@@ -34,10 +33,10 @@ import kotlinx.coroutines.withContext
  * Tunable bounds for the Phase 3 preparation pipeline.
  *
  * Defaults are chosen for face-swap quality and mobile memory:
- * - 2560 px longest side keeps enough facial detail for the backend (whose
- *   output side is capped around 3000 px) without decoding full 48–200 MP
- *   bitmaps in memory; smaller sources are never upscaled.
- * - 10 MiB matches the verified backend limit exactly.
+ * - 2560 px longest side keeps enough facial detail for local processing
+ *   without decoding full 48–200 MP bitmaps in memory; smaller sources are
+ *   never upscaled.
+ * - 10 MiB is the local prepared-photo size limit.
  * - JPEG quality walks down from 90, then resolution scales down in bounded
  *   steps to 1024 px; if even that cannot fit, preparation fails with a typed
  *   error instead of silently exceeding the limit or degrading forever.
@@ -45,7 +44,7 @@ import kotlinx.coroutines.withContext
 data class PhotoPreparerConfig(
     val maxSidePx: Int = 2560,
     val minSidePx: Int = 1024,
-    val maxBytes: Long = PhotoUpload.MAX_BYTES,
+    val maxBytes: Long = DEFAULT_MAX_BYTES,
     val qualities: List<Int> = listOf(90, 85, 80, 75, 70, 65, 60),
     val scaleFactor: Float = 0.8f,
     val maxSourcePixels: Long = 250_000_000L,
@@ -59,6 +58,10 @@ data class PhotoPreparerConfig(
         require(scaleFactor > 0f && scaleFactor < 1f)
         require(maxSourcePixels > 0)
         require(maxSourceSidePx > 0)
+    }
+
+    companion object {
+        const val DEFAULT_MAX_BYTES: Long = 10L * 1024 * 1024
     }
 }
 

@@ -1,7 +1,6 @@
 package com.ghostalex07.kirkify.presentation.about
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,12 +51,9 @@ import com.ghostalex07.kirkify.core.designsystem.Lime
 import com.ghostalex07.kirkify.core.designsystem.Line
 import com.ghostalex07.kirkify.core.designsystem.Sand
 import com.ghostalex07.kirkify.core.designsystem.StudioBackground
-import com.ghostalex07.kirkify.core.server.ServerConfig
-import com.ghostalex07.kirkify.core.server.ServerEndpoint
 
 @Composable
 fun AboutRoute(
-    serverConfig: ServerConfig,
     onBack: () -> Unit,
 ) {
     Scaffold(
@@ -100,8 +96,6 @@ fun AboutRoute(
                 )
                 SectionDivider()
                 CreditsBlock()
-                SectionDivider()
-                BackendBlock(serverConfig = serverConfig)
                 Spacer(Modifier.height(32.dp))
                 Text(
                     text = androidx.compose.ui.res.stringResource(R.string.about_footer),
@@ -308,74 +302,6 @@ private fun CreditsBlock() {
                     color = CreamDim,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun BackendBlock(serverConfig: ServerConfig) {
-    val endpoint = serverConfig.endpoint
-    val endpointText = when (endpoint) {
-        is ServerEndpoint.Configured -> androidx.compose.ui.res.stringResource(
-            R.string.about_backend_configured,
-            endpoint.baseUrl,
-        )
-        is ServerEndpoint.Unconfigured -> androidx.compose.ui.res.stringResource(
-            R.string.about_backend_unconfigured,
-        )
-        is ServerEndpoint.Invalid -> androidx.compose.ui.res.stringResource(
-            R.string.about_backend_invalid,
-            endpoint.reason,
-        )
-    }
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = InkRaised,
-        border = BorderStroke(1.dp, Line),
-        modifier = Modifier.fillMaxWidth().testTag("backend_status"),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Text(
-                text = androidx.compose.ui.res.stringResource(R.string.about_backend_title),
-                style = MaterialTheme.typography.titleSmall,
-                color = Cream,
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(6.dp)
-                        .background(
-                            if (serverConfig.isConfigured) Lime else Coral,
-                            CircleShape,
-                        ),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = endpointText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = CreamDim,
-                )
-            }
-            if (endpoint is ServerEndpoint.Unconfigured) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = androidx.compose.ui.res.stringResource(
-                        R.string.about_backend_unconfigured_detail,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = CreamDim,
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = androidx.compose.ui.res.stringResource(
-                    R.string.about_backend_environment,
-                    serverConfig.environment.name.lowercase(),
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = Sand,
-            )
         }
     }
 }

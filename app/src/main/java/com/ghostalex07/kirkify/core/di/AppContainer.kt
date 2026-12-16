@@ -9,14 +9,6 @@ import com.ghostalex07.kirkify.core.inference.GhostFaceSwapEngine
 import com.ghostalex07.kirkify.core.inference.LocalInferenceRuntime
 import com.ghostalex07.kirkify.core.inference.PrivateBundleModelRepository
 import com.ghostalex07.kirkify.core.inference.ScrfdFaceDetectionEngine
-import com.ghostalex07.kirkify.core.network.HttpClientFactory
-import com.ghostalex07.kirkify.core.network.HttpLogger
-import com.ghostalex07.kirkify.core.server.ServerConfig
-import com.ghostalex07.kirkify.core.server.ServerEnvironment
-import com.ghostalex07.kirkify.data.repository.HttpBackendStatusRepository
-import com.ghostalex07.kirkify.data.repository.HttpUploadRepository
-import com.ghostalex07.kirkify.data.repository.UnconfiguredBackendStatusRepository
-import com.ghostalex07.kirkify.data.repository.UnconfiguredUploadRepository
 import com.ghostalex07.kirkify.data.photo.AndroidCameraCaptureStore
 import com.ghostalex07.kirkify.core.processing.DefaultLocalPhotoProcessor
 import com.ghostalex07.kirkify.data.photo.AndroidPhotoPreparer
@@ -30,21 +22,15 @@ import com.ghostalex07.kirkify.domain.processing.EffectRepository
 import com.ghostalex07.kirkify.domain.processing.LocalPhotoProcessor
 import com.ghostalex07.kirkify.domain.processing.ResultExporter
 import com.ghostalex07.kirkify.domain.processing.ResultStore
-import com.ghostalex07.kirkify.domain.repository.BackendStatusRepository
-import com.ghostalex07.kirkify.domain.repository.UploadRepository
 import java.io.File
 
 /**
- * Manual dependency container.
+ * Manual dependency container for the fully local, offline app.
  *
- * The HTTP client is created once (connection pool + dispatcher) and is only
- * touched when a repository is actually used. No framework is needed for two
- * repositories.
+ * No network client or remote repository is constructed. No framework is
+ * needed for this small graph.
  */
 interface AppContainer {
-    val serverConfig: ServerConfig
-    val uploadRepository: UploadRepository
-    val backendStatusRepository: BackendStatusRepository
     val photoPreparer: PhotoPreparer
     val cameraCaptureStore: CameraCaptureStore
     val effectRepository: EffectRepository
@@ -54,33 +40,8 @@ interface AppContainer {
 }
 
 class DefaultAppContainer(
-    override val serverConfig: ServerConfig,
     private val appContext: Context,
-    private val appVersion: String,
-    private val httpLogger: HttpLogger = HttpLogger.None,
 ) : AppContainer {
-
-    val environment: ServerEnvironment get() = serverConfig.environment
-
-    private val client by lazy {
-        HttpClientFactory.create(appVersion = appVersion, logger = httpLogger)
-    }
-
-    override val uploadRepository: UploadRepository by lazy {
-        if (serverConfig.configuredBaseUrl() == null) {
-            UnconfiguredUploadRepository()
-        } else {
-            HttpUploadRepository(client, serverConfig)
-        }
-    }
-
-    override val backendStatusRepository: BackendStatusRepository by lazy {
-        if (serverConfig.configuredBaseUrl() == null) {
-            UnconfiguredBackendStatusRepository()
-        } else {
-            HttpBackendStatusRepository(client, serverConfig)
-        }
-    }
 
     override val photoPreparer: PhotoPreparer by lazy {
         AndroidPhotoPreparer(appContext)

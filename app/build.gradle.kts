@@ -4,20 +4,7 @@ import java.security.MessageDigest
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.kotlin.serialization)
 }
-
-
-// Release builds may be pointed at an independent backend without committing a
-// host: ./gradlew :app:assembleRelease -PkirkifyServerUrl=https://...
-// The value is validated again by ServerConfig at runtime (HTTPS required).
-val releaseServerUrl: String = providers.gradleProperty("kirkifyServerUrl")
-    .orNull
-    ?.trim()
-    .orEmpty()
-val releaseServerUrlLiteral: String = "\"" +
-    releaseServerUrl.replace("\\", "\\\\").replace("\"", "\\\"") +
-    "\""
 
 // Phase 5.1 private ONNX model injection. The owner supplies the absolute local
 // path through a Gradle property (-PkirkifyGhostModelPath=... or ~/.gradle/gradle.properties)
@@ -235,10 +222,6 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
-            // Debug points at the host machine from the Android emulator only.
-            // Nothing is uploaded in Phase 1; this is a typed seam for Phase 2.
-            buildConfigField("String", "SERVER_ENVIRONMENT", "\"development\"")
-            buildConfigField("String", "SERVER_BASE_URL", "\"http://10.0.2.2:3000/\"")
             ndk {
                 abiFilters.clear()
                 abiFilters += listOf("arm64-v8a", "x86_64")
@@ -255,19 +238,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            // No production URL is invented. An independent backend must be
-            // configured before release networking is enabled.
-            buildConfigField("String", "SERVER_ENVIRONMENT", "\"production\"")
-            buildConfigField("String", "SERVER_BASE_URL", releaseServerUrlLiteral)
         }
     }
 
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            // OkHttp's Android platform probes android.util.Log; stubs must
-            // return defaults instead of throwing in plain JVM tests.
-            isReturnDefaultValues = true
         }
     }
 
@@ -314,8 +290,6 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.kotlinx.serialization.json)
-    implementation(libs.okhttp)
     implementation(libs.onnxruntime.android)
 
     implementation(platform(libs.androidx.compose.bom))
@@ -329,13 +303,13 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.kotlinx.serialization.json)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core.ktx)
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.androidx.compose.ui.tooling)
-    testImplementation(libs.okhttp.mockwebserver)
 
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)

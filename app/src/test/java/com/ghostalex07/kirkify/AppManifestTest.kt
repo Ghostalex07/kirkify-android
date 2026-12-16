@@ -12,7 +12,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.xmlpull.v1.XmlPullParser
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
@@ -38,24 +37,30 @@ class AppManifestTest {
     }
 
     @Test
-    fun `manifest requests internet and nothing else`() {
+    fun `manifest requests no network permission`() {
         val info = context.packageManager.getPackageInfo(
             context.packageName,
             PackageManager.GET_PERMISSIONS,
         )
         val requested = info.requestedPermissions?.toList().orEmpty()
-        assertTrue(requested.contains(Manifest.permission.INTERNET))
+        assertFalse(requested.contains(Manifest.permission.INTERNET))
+        assertFalse(requested.contains(Manifest.permission.ACCESS_NETWORK_STATE))
+        assertFalse(requested.contains(Manifest.permission.ACCESS_WIFI_STATE))
 
         // Robolectric's test manifest adds a receiver permission and
         // REORDER_TASKS; the packaged app manifest only adds androidx's own
-        // DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION beside INTERNET.
+        // DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION, which is not a network
+        // permission.
         val packagedPermissions = requested.filterNot {
             it == Manifest.permission.REORDER_TASKS ||
                 it.endsWith(".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
         }
-        assertEquals(listOf(Manifest.permission.INTERNET), packagedPermissions)
+        assertEquals(emptyList<String>(), packagedPermissions)
 
         val sensitive = listOf(
+            Manifest.permission.INTERNET,
+            Manifest.permission.ACCESS_NETWORK_STATE,
+            Manifest.permission.ACCESS_WIFI_STATE,
             Manifest.permission.CAMERA,
             Manifest.permission.READ_MEDIA_IMAGES,
             Manifest.permission.READ_EXTERNAL_STORAGE,
@@ -76,32 +81,13 @@ class AppManifestTest {
     }
 
     @Test
-    fun `debug network security config denies cleartext except loopback`() {
-        val parser = context.resources.getXml(R.xml.network_security_config)
-        var baseCleartext: Boolean? = null
-        val cleartextDomains = mutableMapOf<String, Boolean>()
-
-        var event = parser.eventType
-        while (event != XmlPullParser.END_DOCUMENT) {
-            if (event == XmlPullParser.START_TAG) {
-                when (parser.name) {
-                    // Network-security attributes are unprefixed XML attributes.
-                    "base-config" -> baseCleartext = parser.getAttributeBooleanValue(
-                        null,
-                        "cleartextTrafficPermitted",
-                        true,
-                    )
-                    "domain" -> cleartextDomains[parser.nextText()] = true
-                }
-            }
-            event = parser.next()
-        }
-
-        assertEquals(false, baseCleartext)
-        assertEquals(
-            setOf("localhost", "127.0.0.1", "10.0.2.2"),
-            cleartextDomains.keys,
+    fun `network security config is not bundled`() {
+        val id = context.resources.getIdentifier(
+            "network_security_config",
+            "xml",
+            context.packageName,
         )
+        assertEquals(0, id)
     }
 
     @Test

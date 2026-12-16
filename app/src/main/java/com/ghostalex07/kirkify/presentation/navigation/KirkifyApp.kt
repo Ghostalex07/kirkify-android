@@ -40,10 +40,7 @@ fun KirkifyApp(container: AppContainer) {
             )
         }
         composable(KirkifyRoutes.About) {
-            AboutRoute(
-                serverConfig = container.serverConfig,
-                onBack = { navController.popBackStack() },
-            )
+            AboutRoute(onBack = { navController.popBackStack() })
         }
     }
 }
