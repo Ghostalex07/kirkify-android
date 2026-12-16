@@ -20,7 +20,7 @@
 
 | Item | Initial state (Phase 5.8 entry) | Final state |
 |---|---|---|
-| Android repo | `~/proyectos/kirkify-android`, branch `main`, clean at `0288da1` (`Record Phase 5.6 commit and CI results`) | Phase 5.8 source/tests/docs committed, pushed `origin/main`, CI verified, clean worktree (see final CI/commit record) |
+| Android repo | `~/proyectos/kirkify-android`, branch `main`, clean at `0288da1` (`Record Phase 5.6 commit and CI results`) | Phase 5.8 commits `2a57706` (implementation) and `20291e2` (docs) pushed `origin/main`; GitHub Actions Android CI run **`49871509617` SUCCESS** on `20291e2`; clean worktree (follow-up record commit pushed and CI verified) |
 | Original web repo | `/home/vaca/proyectos/kirkify.me-main` clean/read-only at `b0eba76` | Untouched; only read-only `.better-web-ui.md` design context used |
 | JVM tests | 22 suites / 171 tests / 0 failures | **23 suites / 177 tests / 0 failures** (171 preserved + 6 new; assertions strengthened, none deleted/weakened) |
 | Instrumented tests | `OK (32 tests)` | **`OK (33 tests)`**, Time 295 s on KVM API 36 x86_64 emulator in airplane mode (final validation APK/test; new `Phase58UiInstrumentedTest` + all prior suites) |
@@ -30,6 +30,7 @@
 | Private bundles | `~/models/kirkify/phase5.5-all-effects-beta-bundle` (manifest SHA `823ebe9c…`, effect manifest `73afa068…`, embeddings `557b1c15…`) and validation bundle | **Preserved unchanged**; no weights/test images/embeddings added to Git or CI |
 | New private beta APK | None for 5.8 | `~/models/kirkify/experiments/phase5.8/apk/kirkify-all-effects-beta-phase5.8-debug.apk`, **409,752,407 B**, SHA-256 **`e956eef4c54ee4515eeca5dd5041189c0c8a1a0bd76679f2aedee26c78a5e6d5`** |
 | Physical POCO | Not attached in Phase 5.6/5.8 | **Not attached / not measured**; manual checklist below; user-reported earlier Phase 5.3.3 success remains user-reported only |
+| CI | Previous Phase 5.6 run `49836313535` SUCCESS on `0288da1` | Phase 5.8 Android CI run **`49871509617` SUCCESS** on `20291e2` (unit tests, lint, debug, release unsigned, upload debug APK); record-commit run verified |
 
 ---
 
