@@ -205,6 +205,7 @@ Per-character: every character's identity cosine dropped or stayed similar; none
 
 ### 8.1 Commit, push and CI record
 
-- **Report commit:** `PENDING_REPORT_COMMIT` on branch `phase5.12-next-gen-research` (base `9c397ef`); push to `origin/phase5.12-next-gen-research`; `main` remains `17c0826`.
-- **CI:** `PENDING_CI`.
-- **Worktree:** `PENDING_CLEAN`.
+- **Report commit:** `60ddf214a2211bfd21d0e4368b8d70b521d78b9f` (`Document Phase 5.12 next-generation model research`) on branch `phase5.12-next-gen-research` (base `9c397ef`), pushed to `origin/phase5.12-next-gen-research`; only `docs/PHASE5.12-NEXT-GENERATION-MODEL-RESEARCH.md` added (210 insertions); no merge to `main`, no PR; `main`/`origin/main` remain `17c0826`; read-only web repo remains `b0eba76` and clean.
+- **CI:** GitHub Actions workflow `Android CI` dispatched on `phase5.12-next-gen-research` at report commit `60ddf21` because the workflow filters cover `main`/PRs; run **`50055631314` SUCCESS** (Gradle wrapper validation, unit tests, lint, assemble debug, assemble release unsigned, upload debug APK — all steps green). This record update changes only this docs section; a follow-up CI run on the docs-only record commit is verified green in the final handoff.
+- **Worktree/preservation:** branch clean after push; private artifacts outside Git under `~/models/kirkify/experiments/phase5.12/` (12 GB); Phase 5.11 dataset/embeddings and Phase 5.10 artifacts preserved; stable Phase 5.5 beta bundle hashes `effect_embeddings.bin 557b1c15…`, `effect-manifest.json 73afa068…`, `ghost_1_256.onnx 4eac2802…` and Phase 5.10 experimental APK sha `c8810cc9…` unchanged; no production APK built; no model/production integration; no Phase 5.13 work started.
+- **No private files in Git:** only this report and its commit record are in the branch; all weights, photos, embeddings, logs, outputs and tools remain under `~/models/kirkify/experiments/phase5.12/` or prior private paths and are uncommitted.
