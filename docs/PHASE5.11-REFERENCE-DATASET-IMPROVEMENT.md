@@ -507,7 +507,7 @@ Single-source characters in baseline: `tamames, vegeta777, yamal, rosalia, elonm
 
 ## 10. Commit, push and CI record
 
-- **Report commit:** `PENDING_REPORT_COMMIT` on branch `phase5.11-reference-dataset` (base `f93313e`); push to `origin/phase5.11-reference-dataset`; no merge to `main`; no PR; main remains `17c0826`.
-- **CI:** `PENDING_CI`.
-- **Worktree:** `PENDING_CLEAN`.
-- **No private files in Git:** only this report is added; all photos/embeddings/manifests/APKs/logs remain under `~/models/kirkify/experiments/phase5.11/` (or prior private paths) and are uncommitted. Stable Phase5.5 assets untouched.
+- **Report commit:** `4a066c60e252cf942340ac1c20d71706fd29ddae` (`Document Phase 5.11 reference dataset improvement research`) on branch `phase5.11-reference-dataset` (base `f93313e`), pushed to `origin/phase5.11-reference-dataset`; only `docs/PHASE5.11-REFERENCE-DATASET-IMPROVEMENT.md` added (513 insertions); no merge to `main`, no PR; `main` and `origin/main` remain `17c0826`; read-only web repo remains `b0eba76` and clean.
+- **CI:** GitHub Actions workflow `Android CI` dispatched on `phase5.11-reference-dataset` at report commit `4a066c6` because workflow filters cover `main`/PRs; run **`50043154383` SUCCESS** in 3m47s (Java 21, Gradle validation, unit tests, lint, assemble debug, assemble release unsigned, upload debug APK — all steps green). This record update changes only this docs section; follow-up branch CI is triggered on the docs-only record commit and verified green in the final handoff.
+- **Worktree:** branch clean after push; private artifacts remain outside Git under `~/models/kirkify/experiments/phase5.11/`; current originals, Phase 5.9/5.10 artifacts, and stable Phase 5.5 bundle/APK have not been modified; no production APK built; no Phase 5.12 work started.
+- **No private files in Git:** only this report is added; all photos/embeddings/manifests/APKs/logs remain under `~/models/kirkify/experiments/phase5.11/` (or prior private paths) and are uncommitted. Stable Phase 5.5 assets untouched.
