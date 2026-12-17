@@ -443,3 +443,11 @@ Web repo source baseline: `kirkify.me-main` at `b0eba76` (read-only, unchanged).
 - **Evaluation scope:** 5 target images, host CPU only, one reconstructed inswapper pathway; not a full device benchmark or exhaustive model survey.
 - **Licensing:** inswapper/simswap/blendswap Non-Commercial, hyperswap ResearchRAIL, uniface/hififace Unknown — production use blocked without separate legal clearance. GHOST 1/2/3 are Apache-2.0 per FaceFusion metadata (still verify separately before distribution).
 - **Approval required:** embedding replacement, manifest/bundle changes, any generator swap, and any new APK all await owner approval and a separate implementation phase.
+
+---
+
+## 15. Commit and CI record
+
+- **Research report commit:** `c5dc456` (`Document Phase 5.9 identity quality research`) pushed to `origin/main`; GitHub Actions Android CI run **`50011970290` SUCCESS** (unit tests, lint, debug, release unsigned, debug APK artifact upload; no production model/embedding/APK code changed).
+- **Follow-up record commit:** updates this section only with the record-commit CI result; it changes no code, model, embeddings, or bundle.
+- **Worktrees at completion:** Android repo clean on `main`; original web repo clean/untouched at `b0eba76`.
