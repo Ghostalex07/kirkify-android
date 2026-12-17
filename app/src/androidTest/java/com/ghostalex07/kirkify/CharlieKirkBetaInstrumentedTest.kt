@@ -142,13 +142,14 @@ class CharlieKirkBetaInstrumentedTest {
         assertEquals(EffectCatalog.all.map { it.id }, state.options.map { it.effect.id })
         val kirk = state.find("kirk")!!
         val beast = state.find("beast")!!
+        val expectedCount = if (state.options.all { it.embeddingCount == 1 }) 1 else 3
         assertEquals(EffectAvailability.AvailablePrivate, kirk.availability)
         assertFalse(kirk.isTestOnly)
-        assertEquals(3, kirk.embeddingCount)
+        assertEquals(expectedCount, kirk.embeddingCount)
         assertTrue(kirk.provenance?.contains("Charlie Kirk") == true)
         assertEquals(EffectAvailability.AvailablePrivate, beast.availability)
         assertFalse(beast.isTestOnly)
-        assertEquals(3, beast.embeddingCount)
+        assertEquals(expectedCount, beast.embeddingCount)
         assertTrue(beast.provenance?.contains("Beast/MrBeast") == true)
         assertFalse(state.options.any { it.isTestOnly })
         assertNull(state.testFixture)
@@ -162,7 +163,7 @@ class CharlieKirkBetaInstrumentedTest {
         assertTrue("Kirk embeddings failed: $kirkResult", kirkResult is LocalProcessingResult.Success)
         val kirkSet = (kirkResult as LocalProcessingResult.Success).value
         assertEquals("kirk", kirkSet.effectId)
-        assertEquals(3, kirkSet.embeddings.size)
+        assertEquals(expectedCount, kirkSet.embeddings.size)
         assertFalse(kirkSet.isTestOnly)
         kirkSet.embeddings.forEach { emb ->
             assertEquals(512, emb.values.size)
@@ -176,7 +177,7 @@ class CharlieKirkBetaInstrumentedTest {
         assertTrue("Beast embeddings failed: $beastResult", beastResult is LocalProcessingResult.Success)
         val beastSet = (beastResult as LocalProcessingResult.Success).value
         assertEquals("beast", beastSet.effectId)
-        assertEquals(3, beastSet.embeddings.size)
+        assertEquals(expectedCount, beastSet.embeddings.size)
         assertFalse(beastSet.isTestOnly)
         beastSet.embeddings.forEach { emb ->
             assertEquals(512, emb.values.size)

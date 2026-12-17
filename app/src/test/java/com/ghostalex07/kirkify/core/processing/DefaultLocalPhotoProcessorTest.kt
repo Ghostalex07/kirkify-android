@@ -32,7 +32,6 @@ import com.ghostalex07.kirkify.domain.processing.ProcessedPhoto
 import com.ghostalex07.kirkify.domain.processing.QualityPolicy
 import com.ghostalex07.kirkify.domain.processing.ResultStore
 import com.ghostalex07.kirkify.domain.processing.SourceEmbedding
-import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -210,11 +209,9 @@ class DefaultLocalPhotoProcessorTest {
         codec: FakeCodec = FakeCodec(),
         store: FakeStore = FakeStore(),
         policy: QualityPolicy = QualityPolicy(),
-        random: Random = Random(7),
     ) = DefaultLocalPhotoProcessor(
         modelRepo, effectRepo, detector, alignment, swap, blend, codec, store,
         qualityPolicy = policy,
-        random = random,
         processingDispatcher = Dispatchers.Unconfined,
     )
 
@@ -247,6 +244,31 @@ class DefaultLocalPhotoProcessorTest {
     }
 
     @Test
+    fun `average raw embedding is deterministic elementwise mean without renormalization`() {
+        val a = SourceEmbedding(FloatArray(512) { 18f })
+        val b = SourceEmbedding(FloatArray(512) { 22f })
+        val c = SourceEmbedding(FloatArray(512) { 20f })
+        val mean = DefaultLocalPhotoProcessor.averageRawEmbedding(listOf(a, b, c))
+        assertEquals(20f, mean.values[0], 0f)
+        assertEquals(20f, mean.values[511], 0f)
+        // Raw scale is preserved (not unit-normalized).
+        assertTrue(mean.values.all { it == 20f })
+        // Inputs are not mutated.
+        assertEquals(18f, a.values[0], 0f)
+    }
+
+    @Test
+    fun `single source embedding is passed through unchanged`() = runBlocking {
+        val embedding = SourceEmbedding(FloatArray(512) { 0.1f })
+        val swap = FakeSwap()
+        val processor = processor(effectRepo = FakeEffectRepository(embeddings = listOf(embedding)), swap = swap)
+        val result = processor.process(photo(), "kirk")
+        assertTrue(result is LocalProcessingResult.Success)
+        assertEquals(1, swap.calls.size)
+        assertTrue(swap.calls[0].second.values.all { it == 0.1f })
+    }
+
+    @Test
     fun `multi face processes deterministic score order with one embedding and caps at ten`() = runBlocking {
         val faces = (0 until 12).map { i -> face(0.5f + i * 0.03f, boxX = i * 10f) }
         val detector = FakeDetector(faces = faces.reversed())
@@ -263,7 +285,6 @@ class DefaultLocalPhotoProcessorTest {
             alignment = alignment,
             swap = swap,
             store = store,
-            random = Random(1),
         )
         val result = processor.process(photo(), "kirk")
         assertTrue(result is LocalProcessingResult.Success)
@@ -273,8 +294,10 @@ class DefaultLocalPhotoProcessorTest {
         assertEquals(10, swap.calls.size)
         val scoresProcessed = alignment.callBoxes.map { box -> faces.first { it.box == box }.score }
         assertEquals(scoresProcessed.sortedDescending(), scoresProcessed)
-        // Same source embedding must be applied to every face.
+        // Same mean source embedding must be applied to every face.
         assertTrue(swap.calls.all { it.second === swap.calls[0].second })
+        assertEquals(1.5f, swap.calls[0].second.values[0], 0f)
+        assertTrue(swap.calls[0].second.values.all { it == 1.5f })
     }
 
     @Test

@@ -19,7 +19,7 @@ import com.ghostalex07.kirkify.domain.processing.PipelineStage
 import com.ghostalex07.kirkify.domain.processing.ProcessedPhoto
 import com.ghostalex07.kirkify.domain.processing.QualityPolicy
 import com.ghostalex07.kirkify.domain.processing.ResultStore
-import kotlin.random.Random
+import com.ghostalex07.kirkify.domain.processing.SourceEmbedding
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +44,6 @@ class DefaultLocalPhotoProcessor(
     private val resultStore: ResultStore,
     private val qualityPolicy: QualityPolicy = QualityPolicy(),
     private val blendConfig: BlendConfig = BlendConfig(),
-    private val random: Random = Random.Default,
     private val processingDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : LocalPhotoProcessor {
     private val qualityEvaluator = QualityPolicyEvaluator(qualityPolicy)
@@ -71,7 +70,7 @@ class DefaultLocalPhotoProcessor(
             if (embeddingSet.embeddings.isEmpty()) {
                 return@withContext LocalProcessingResult.Failure(LocalProcessingError.EffectUnavailable)
             }
-            val sourceEmbedding = embeddingSet.embeddings[random.nextInt(embeddingSet.embeddings.size)]
+            val sourceEmbedding = averageRawEmbedding(embeddingSet.embeddings)
             val output = when (
                 val decoded = imageCodec.decodePrepared(
                     photo.localPath, photo.widthPx, photo.heightPx,
@@ -186,5 +185,24 @@ class DefaultLocalPhotoProcessor(
 
     companion object {
         const val MAX_FACES = 10
+
+        /**
+         * Deterministic raw mean of the 512-d source embeddings (no L2
+         * normalization; GHOST expects raw ArcFace-scale vectors).
+         */
+        internal fun averageRawEmbedding(embeddings: List<SourceEmbedding>): SourceEmbedding {
+            require(embeddings.isNotEmpty()) { "At least one source embedding is required" }
+            val dimensions = embeddings.first().values.size
+            require(embeddings.all { it.values.size == dimensions }) {
+                "Source embeddings must share the same dimension"
+            }
+            val count = embeddings.size.toFloat()
+            val mean = FloatArray(dimensions) { index ->
+                var sum = 0f
+                for (embedding in embeddings) sum += embedding.values[index]
+                sum / count
+            }
+            return SourceEmbedding(mean)
+        }
     }
 }

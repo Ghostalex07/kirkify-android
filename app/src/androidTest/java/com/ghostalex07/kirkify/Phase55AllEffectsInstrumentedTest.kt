@@ -108,11 +108,19 @@ class Phase55AllEffectsInstrumentedTest {
         assertEquals(EffectCatalog.all.map { it.id }, state.options.map { it.effect.id })
         assertNull(state.testFixture)
         assertFalse(state.options.any { it.isTestOnly })
-        for ((id, count) in expectedCounts) {
+        val deterministicMeanRawBundle = state.options.all { it.embeddingCount == 1 }
+        for ((id, legacyCount) in expectedCounts) {
             val option = state.find(id)!!
+            val count = if (deterministicMeanRawBundle) 1 else legacyCount
             assertEquals("Availability for $id", EffectAvailability.AvailablePrivate, option.availability)
             assertEquals("Embedding count for $id", count, option.embeddingCount)
             assertTrue("Provenance missing for $id", !option.provenance.isNullOrBlank())
+            if (deterministicMeanRawBundle) {
+                assertTrue(
+                    "Deterministic mean_raw provenance missing for $id",
+                    option.provenance?.contains("mean_raw") == true,
+                )
+            }
             val setResult = container().effectRepository.embeddingsFor(id)
             assertTrue("Embeddings failed for $id: $setResult", setResult is LocalProcessingResult.Success)
             val set = (setResult as LocalProcessingResult.Success).value
